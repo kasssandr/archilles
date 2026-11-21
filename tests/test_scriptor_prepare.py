@@ -434,7 +434,7 @@ def _args(**over):
     base = dict(all=True, tag=None, author=None, ids=None, collection=None, item_type=None,
                 rating=None, filter_authors=None, exclude_tags=None, include_excluded=True,
                 limit=None, dry_run=False, force=False, index=True, chunking="scientific",
-                keep_pages=False, report_only=False, no_lock=True)
+                keep_pages=False, report_only=False, no_lock=True, replace_released=False)
     base.update(over)
     return SimpleNamespace(**base)
 
@@ -490,6 +490,46 @@ def test_force_prepares_it_again(tmp_path, monkeypatch):
     sp.run(_args())
     sp.run(_args(force=True))
     assert len(indexed) == 2
+
+
+def _release(tmp_path, book_id="10593"):
+    bundle = tmp_path / ".archilles" / "scriptor" / book_id
+    (bundle / sp.RELEASE_MARKER).write_text("{}", encoding="utf-8")
+    master = bundle / "book.md"
+    master.write_text(master.read_text(encoding="utf-8") + "\nreviewed by hand\n", encoding="utf-8")
+    return master
+
+
+def test_force_leaves_a_released_bundle_alone(tmp_path, monkeypatch, capsys):
+    """A released bundle holds the reviewed text; a rebuild would replace it,
+    and the index with it, by the pipeline's."""
+    book, _pdf_path = _book(tmp_path)
+    indexed = []
+    _wire(tmp_path, monkeypatch, [book], indexed)
+    _install(monkeypatch, _fake_run_all(f"[p. 87] {PAGE_A}\n\n[p. 88] {PAGE_B}"))
+
+    sp.run(_args())
+    master = _release(tmp_path)
+    capsys.readouterr()
+    sp.run(_args(force=True))
+
+    assert len(indexed) == 1
+    assert "reviewed by hand" in master.read_text(encoding="utf-8")
+    assert "not rebuilt" in capsys.readouterr().out
+
+
+def test_replace_released_rebuilds_it_on_purpose(tmp_path, monkeypatch):
+    book, _pdf_path = _book(tmp_path)
+    indexed = []
+    _wire(tmp_path, monkeypatch, [book], indexed)
+    _install(monkeypatch, _fake_run_all(f"[p. 87] {PAGE_A}\n\n[p. 88] {PAGE_B}"))
+
+    sp.run(_args())
+    master = _release(tmp_path)
+    sp.run(_args(force=True, replace_released=True))
+
+    assert len(indexed) == 2
+    assert "reviewed by hand" not in master.read_text(encoding="utf-8")
 
 
 def test_without_indexing_the_id_goes_to_the_queue(tmp_path, monkeypatch):

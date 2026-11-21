@@ -69,6 +69,11 @@ STATE_PREPARED = "vorbereitet"
 STATE_EDITED = "bearbeitet"
 STATE_RELEASED = "freigegeben zur Indexierung"
 
+# A bundle copied from a hand-maintained master carries this file. Such a bundle
+# is not Scriptor's to rebuild: a rebuild would put the unreviewed pipeline text
+# back into the index in place of the reviewed one.
+RELEASE_MARKER = "release.json"
+
 WORK_FOLDER = "_work"
 REJECTED_FOLDER = "_rejected"
 STATE_FILE = "state.json"
@@ -488,6 +493,12 @@ def run(args) -> int:
             stats["no_pdf"] += 1
             continue
 
+        if (bundle_dir(archilles_dir, book_id) / RELEASE_MARKER).is_file() and not args.replace_released:
+            print(f"         Bundle released from a reviewed master ({RELEASE_MARKER}) — "
+                  f"not rebuilt, not even with --force. --replace-released overrides.")
+            stats["skipped"] += 1
+            continue
+
         existing = bundle_master(archilles_dir, book_id)
         if existing and not args.force:
             status = volume_state(state.get(book_id) or {}, existing)
@@ -664,6 +675,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="show what would be prepared, run nothing")
     parser.add_argument("--force", action="store_true",
                         help="rebuild a bundle that already exists")
+    parser.add_argument("--replace-released", action="store_true",
+                        help=f"also rebuild a bundle released from a reviewed master ({RELEASE_MARKER})")
     parser.add_argument("--no-index", dest="index", action="store_false",
                         help="prepare only; write the ids to the library's index queue")
     parser.add_argument("--chunking", choices=["basic", "scientific"],
