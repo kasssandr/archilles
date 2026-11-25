@@ -34,7 +34,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 # The book files of a Calibre folder, in preference order -- shared with batch_index.
-from src.archilles.book_files import discover_formats  # noqa: E402
+from src.archilles.book_files import bundle_master, discover_formats  # noqa: E402
 
 # Tags that exclude a book from indexing. The canonical list lives in
 # ``src.archilles.config`` so every consumer (watchdog, batch_index, MCP
@@ -287,6 +287,45 @@ def _index_priority_key(
 
 # How many books each lane contributes to the mixed opening of a run.
 LANE_QUOTA = 10
+
+
+# How many bundles newer than their index one routine run takes on, the most
+# recently written first: a fresh bundle is the one being worked on, and a
+# backlog of older ones drains a few a day instead of holding one run for hours.
+BUNDLES_PER_RUN = 10
+
+
+def bundle_written(archilles_dir: Path, calibre_id: int) -> float | None:
+    """When the book's bundle was last written (master or page sidecar), or None."""
+    try:
+        master = bundle_master(archilles_dir, str(calibre_id))
+    except (ValueError, OSError):
+        return None
+    if master is None:
+        return None
+    sidecar = master.with_name(master.name + ".pagination.json")
+    return max(p.stat().st_mtime for p in (master, sidecar) if p.exists())
+
+
+def bundle_newer_than_index(archilles_dir: Path, calibre_id: int,
+                            content_indexed_at: str) -> bool:
+    """Was the book's Scriptor bundle written after its text was indexed?
+
+    A bundle is prepared without indexing (``scriptor_prepare --no-index``,
+    a release with ``--kein-index``) and indexed by the routine afterwards, so
+    that preparing one book does not hold the full-text index for the length
+    of a run. The test is the bundle's own files -- master and page sidecar --
+    against the latest ``indexed_at`` of the book's content chunks. A book
+    without content chunks is the stub backlog's business, not this one's.
+    """
+    if not content_indexed_at:
+        return False
+    try:
+        indexed = datetime.fromisoformat(content_indexed_at).timestamp()
+    except ValueError:
+        return False
+    written = bundle_written(archilles_dir, calibre_id)
+    return written is not None and written > indexed
 
 
 def _order_calibre_queue(
@@ -809,6 +848,7 @@ class WatchdogScanner:
         results: dict[str, Any] = {
             'new_books':            [],
             'fulltext_pending':     [],  # phase1-stub books that need full content indexing
+            'bundle_newer':         [],  # indexed books whose Scriptor bundle is newer than their text
             'metadata_only':        [],  # books held at their stub by a metadata-only tag
             'metadata_changed':    [],
             'annotations_changed': [],
@@ -820,6 +860,7 @@ class WatchdogScanner:
             'new_indexed_time':    0.0,
             'fulltext_indexed':    0,    # count of Phase-4 fulltext-pending indexes
             'fulltext_indexed_time': 0.0,
+            'bundle_indexed':      0,    # count of re-indexes from a newer bundle (Phase 4)
             'orphans_found':       [],   # book_ids indexed but gone from the library
             'orphans_removed':     0,
             'skipped_no_file':     [],   # queued, reached, not indexable (1.15)
@@ -924,6 +965,14 @@ class WatchdogScanner:
                     'calibre_id': cid,
                     'title':      meta['title'],
                     'book_id':    str(cid),
+                })
+            elif not metadata_only and bundle_newer_than_index(
+                    self.archilles_dir, cid, stored.get('content_indexed_at', '')):
+                results['bundle_newer'].append({
+                    'calibre_id': cid,
+                    'title':      meta['title'],
+                    'book_id':    str(cid),
+                    'written':    bundle_written(self.archilles_dir, cid),
                 })
             elif not meta_changed and not annot_changed:
                 results['unchanged'].append(cid)
@@ -1089,6 +1138,36 @@ class WatchdogScanner:
                 if not self._shutdown_requested:
                     cp_new.delete()
                 results['new_indexed_time'] = round(time.time() - ni0, 1)
+
+        # ── Phase 4, first lane: bundles newer than their index ───────
+        # Same switch as the stub backlog: both bring a book's text into the
+        # index. Ahead of the backlog, which may run for hours uncapped and be
+        # stopped before its end. force=True, because the book's old text is
+        # what is replaced; its annotations stay. No checkpoint: a book that is
+        # done is no longer newer than its index, so the next scan resumes by
+        # itself. Most recently written first, BUNDLES_PER_RUN per run.
+        results['bundle_newer'].sort(key=lambda e: e.get('written') or 0, reverse=True)
+        if (index_fulltext_pending and results['bundle_newer'] and not dry_run
+                and not self._shutdown_requested):
+            rag = self._load_rag()
+            bundles = results['bundle_newer'][:BUNDLES_PER_RUN]
+            for j, entry in enumerate(bundles, 1):
+                if self._shutdown_requested:
+                    print(f"\n⏸️  Shutdown requested — bundles stopped after {j - 1}/{len(bundles)}.")
+                    break
+                cid = entry['calibre_id']
+                meta = calibre_books.get(cid)
+                formats = (formats_by_cid[cid] if cid in formats_by_cid
+                           else discover_formats(Path(meta['path']))) if meta else []
+                if not formats:
+                    continue
+                print(f"\n[bundle {j}/{len(bundles)}] {meta.get('author', '')}: {entry['title']}")
+                try:
+                    rag.index_book(formats[0]['path'], str(cid), force=True)
+                    results['bundle_indexed'] += 1
+                except Exception as exc:
+                    logger.error(f"Bundle re-indexing failed for calibre_id={cid}: {exc}")
+                    results['errors'].append({'calibre_id': cid, 'error': str(exc)})
 
         # ── Phase 4: fulltext-pending backlog ─────────────────────────
         # Index books that were previously stub-indexed (PHASE1_METADATA only)
@@ -1381,6 +1460,7 @@ class WatchdogScanner:
             f"{ts} SCAN completed in {results['total_time']}s",
             f"  new_books: {n_new}" + (f" {new_ids}" if new_ids else ""),
             f"  fulltext_pending: {len(results.get('fulltext_pending', []))}",
+            f"  bundle_newer: {len(results.get('bundle_newer', []))}",
             f"  metadata_only: {len(results.get('metadata_only', []))}",
             f"  metadata_changed: {n_meta}"
             + (f" {results['metadata_changed']}" if n_meta else ""),

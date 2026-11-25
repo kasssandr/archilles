@@ -204,6 +204,8 @@ def _parse_stats(stdout: str, adapter: str) -> dict:
                 "scanned": data.get("scanned"),
                 "new_books": len(data.get("new_books", [])),
                 "fulltext_pending": len(data.get("fulltext_pending", [])),
+                "bundle_newer": len(data.get("bundle_newer", [])),
+                "bundle_indexed": data.get("bundle_indexed", 0),
                 "metadata_changed": len(data.get("metadata_changed", [])),
                 "annotations_changed": len(data.get("annotations_changed", [])),
                 "delta_updates": data.get("delta_updates", 0),
@@ -498,6 +500,9 @@ def main() -> int:
                 parts.append(f"Newly indexed: {stats['new_indexed']}")
             if stats.get('fulltext_indexed'):
                 parts.append(f"Fulltext indexed: {stats['fulltext_indexed']}")
+            if stats.get('bundle_newer'):
+                parts.append(f"Bundles newer than index: {stats['bundle_newer']}"
+                             f" ({stats.get('bundle_indexed', 0)} indexed)")
             if stats.get('orphans_removed'):
                 parts.append(f"Orphans removed: {stats['orphans_removed']}")
             if stats.get('skipped_no_file'):
