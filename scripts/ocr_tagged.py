@@ -109,8 +109,8 @@ def find_books(library: Path, tag: str | None, ids: list[int] | None) -> list[di
 
 
 def calibredb(args: list[str], library: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["calibredb", *args, "--with-library", library],
-                          capture_output=True, text=True)
+    from src.archilles import library_writes
+    return library_writes.calibredb(library, *args, purpose="OCR: replace the PDF")
 
 
 def check_result(original: Path, result: Path, max_growth: float) -> tuple[bool, str, int]:

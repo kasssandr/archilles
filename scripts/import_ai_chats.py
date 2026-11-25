@@ -24,7 +24,7 @@ import argparse
 import html as html_module
 import json
 import re
-import subprocess
+
 import sys
 import zipfile
 from abc import ABC, abstractmethod
@@ -406,17 +406,19 @@ def add_to_calibre(html_path: Path, conv: Conversation,
     if conv.created_at:
         tags.append(conv.created_at.strftime('%Y-%m'))
 
-    cmd = ['calibredb', 'add', str(html_path),
+    cmd = ['add', str(html_path),
            '--title', conv.display_title,
            '--author', conv.platform,
            '--tags', ','.join(tags)]
     if conv.created_at:
         cmd += ['--field', f'pubdate:{conv.created_at.strftime("%Y-%m-%dT%H:%M:%S")}']
-    if library_path:
-        cmd += ['--library-path', library_path]
+    from src.archilles import library_writes
+    from src.archilles.config import get_library_path
+    library = library_path or get_library_path()
 
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = library_writes.calibredb(library, *cmd, purpose="import AI chats",
+                                          library_flag="--library-path")
         return result.returncode == 0
     except FileNotFoundError:
         print('  ⚠️  calibredb not found — import HTML files into Calibre manually')
