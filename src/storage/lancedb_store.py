@@ -1175,11 +1175,16 @@ class LanceDBStore:
 
         Uses efficient column projection — only reads the hash columns, not text/vector.
         One representative row per calibre_id (the first content chunk found).
+
+        ``content_indexed_at`` is when the book's text was last indexed: the
+        latest ``indexed_at`` over its content chunks, ``''`` without any. The
+        watchdog compares it with the book's Scriptor bundle.
         """
         if self.table is None:
             return {}
 
-        columns = ['calibre_id', 'book_id', 'metadata_hash', 'annotation_hash', 'chunk_type']
+        columns = ['calibre_id', 'book_id', 'metadata_hash', 'annotation_hash', 'chunk_type',
+                   'indexed_at']
 
         try:
             lance_dataset = self.table.to_lance()
@@ -1214,6 +1219,7 @@ class LanceDBStore:
 
         result: dict[int, dict[str, str]] = {}
         content_seen: set[int] = set()
+        content_at: dict[int, str] = {}
         for row in rows:
             cid = row.get('calibre_id')
             if cid is None or (isinstance(cid, float) and cid != cid):
@@ -1226,6 +1232,9 @@ class LanceDBStore:
 
             if chunk_type in ChunkType.CONTENT_TYPES:
                 content_seen.add(cid)
+                at = _clean(row.get('indexed_at'))
+                if at > content_at.get(cid, ''):
+                    content_at[cid] = at
 
             if cid in result:
                 # Prefer content chunks (flat or hierarchical) over annotation
@@ -1247,6 +1256,7 @@ class LanceDBStore:
 
         for cid in result:
             result[cid]['has_content'] = cid in content_seen
+            result[cid]['content_indexed_at'] = content_at.get(cid, '')
 
         return result
 
