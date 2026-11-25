@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import numpy as np
 
 from src.archilles.book_files import bundle_dir
-from src.archilles.watchdog import bundle_newer_than_index
+from src.archilles.watchdog import bundle_newer_than_index, bundle_written
 from src.storage.lancedb_store import LanceDBStore
 
 MASTER = "---\nformat_version: 0.6.0\nchunking_strategy: scientific\n---\n\n[p. 1] Text.\n"
@@ -45,6 +45,17 @@ def test_a_newer_page_sidecar_counts_too(tmp_path):
     later = (indexed + timedelta(hours=1)).timestamp()
     os.utime(sidecar, (later, later))
     assert bundle_newer_than_index(tmp_path, 4711, indexed.isoformat())
+
+
+def test_the_most_recently_written_bundle_is_known(tmp_path):
+    """The routine takes the newest bundles first; it needs to know which."""
+    older, newer = datetime(2026, 11, 16, 11, 0), datetime(2026, 11, 25, 18, 30)
+    _bundle(tmp_path, 740, older)
+    _bundle(tmp_path, 10878, newer)
+    entries = [{"calibre_id": c, "written": bundle_written(tmp_path, c)} for c in (740, 10878)]
+    entries.sort(key=lambda e: e["written"] or 0, reverse=True)
+    assert [e["calibre_id"] for e in entries] == [10878, 740]
+    assert bundle_written(tmp_path, 4711) is None
 
 
 def test_no_bundle_or_no_indexed_text_is_not_this_lane(tmp_path):
