@@ -219,10 +219,50 @@ def test_scientific_attaches_each_definition_to_the_paragraph_of_its_anchor(tmp_
         "Einleitung\n\n"
         "Der erste Absatz trägt eine Note [^1] und läuft über die Seite auf die zweite.\n\n"
         "[^1]: Die erste Note.")
-    # The hanging note binds like any other, continuation line included.
+    # The hanging note binds like any other, continuation line included, and
+    # stands behind the sentence its anchor closes.
     assert _chunk(result, "Ein Abschnitt")["text"].endswith(
-        "[^2] Midrash Tanhuma B 1 [p. 73, ed. Buber] ist Buchtext, kein Seitenwechsel.\n\n"
-        "[^2]: Die hängende Note,\nmit einer Fortsetzungszeile.")
+        "endet mit einer hängenden Note. [^2]\n\n"
+        "[^2]: Die hängende Note,\nmit einer Fortsetzungszeile.\n\n"
+        "Midrash Tanhuma B 1 [p. 73, ed. Buber] ist Buchtext, kein Seitenwechsel.")
+
+
+def test_a_definition_follows_the_sentence_of_its_anchor(tmp_path):
+    body = ("[p. 1] Erster Satz mit Note. [^1] Zweiter Satz [^2] läuft weiter. "
+            "Dritter Satz. [^3] [^4] Vierter Satz ohne Note.\n\n"
+            "[^1]: Note eins.\n\n[^2]: Note zwei.\n\n[^3]: Note drei.\n\n[^4]: Note vier.\n")
+    result = _extract(_master(tmp_path, body=body, pages=None))
+    assert result.chunks[0]["text"] == (
+        "Erster Satz mit Note. [^1]\n\n[^1]: Note eins.\n\n"
+        "Zweiter Satz [^2] läuft weiter.\n\n[^2]: Note zwei.\n\n"
+        "Dritter Satz. [^3] [^4]\n\n[^3]: Note drei.\n\n[^4]: Note vier.\n\n"
+        "Vierter Satz ohne Note.")
+
+
+def test_a_long_paragraph_keeps_each_note_with_its_sentence_when_cut(tmp_path):
+    """The case the placement exists for: cut in two, each part carries the
+    notes of its own sentences, not the last part all of them."""
+    body = (f"[p. 1] {_sentences(1, 3)} [^1] {_sentences(4, 6)} [^2]\n\n"
+            "[^1]: Erste Note mit fünf Wörtern.\n\n[^2]: Zweite Note mit fünf Wörtern.\n")
+    result = _extract(_master(tmp_path, body=body, pages=None), chunk_size=27, overlap=0)
+    first = next(c["text"] for c in result.chunks if "[^1]:" in c["text"])
+    second = next(c["text"] for c in result.chunks if "[^2]:" in c["text"])
+    assert "W3 zwei drei vier fünf. [^1]" in first
+    assert "W6 zwei drei vier fünf. [^2]" in second
+    assert "[^2]:" not in first
+
+
+def test_a_page_that_turns_after_the_sentence_turns_after_its_note(tmp_path):
+    body = ("[p. 1] Satz auf Seite eins. [^1] [p. 2] Satz auf Seite zwei.\n\n"
+            "[^1]: Die Note gehört zu Seite eins.\n")
+    from scriptor.document import load_bundle, parse_prepared
+    from src.extractors.scriptor_extractor import _compose
+    bundle = load_bundle(_master(tmp_path, body=body, pages=None))
+    comp, _ = _compose(bundle, parse_prepared(bundle.text), scientific=True)
+    text = comp.text
+    assert text.index("Die Note") < text.index("Satz auf Seite zwei")
+    assert comp.page_at(text.index("Die Note")).label == "1"
+    assert comp.page_at(text.index("Satz auf Seite zwei")).label == "2"
 
 
 def test_basic_indexes_no_definition_but_keeps_the_anchors(tmp_path):

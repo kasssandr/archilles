@@ -315,9 +315,12 @@ def _compose(bundle: Bundle, doc: ParsedDoc, *, scientific: bool) -> tuple[_Comp
                 section_title = title
 
         if scientific:
+            mine = []
             while ni < len(notes) and notes[ni].anchor_offset < pe:
-                text += f"\n\n[^{notes[ni].ident}]: {_plain(notes[ni].definition)}"
+                mine.append(notes[ni])
                 ni += 1
+            if mine:
+                text, changes = _place_notes(text, changes, mine)
 
         if not text:
             # A paragraph that was nothing but a marker: its page still turns.
@@ -402,6 +405,50 @@ def _clean(body: str, start: int, end: int,
         cursor = m_end
     text = _join(text, _plain(body[cursor:end])).rstrip()
     return text, [(min(off, len(text)), page) for off, page in changes]
+
+
+def _place_notes(text: str, changes: list[tuple[int, _Page]],
+                 notes: list) -> tuple[str, list[tuple[int, _Page]]]:
+    """Set each note's definition behind the sentence that carries its anchor.
+
+    Behind the paragraph it was, and a paragraph that runs longer than a chunk
+    together with its notes was cut with the notes in its last part, often in a
+    chunk holding none of the paragraph's text -- a long paragraph with many
+    notes is common in a scholarly text, a long note is not. Behind the
+    sentence, each part keeps the notes of its own sentences. Notes of one
+    sentence stand together in the order of their anchors; an anchor that is
+    not found -- a user edit -- leaves its note at the end of the paragraph,
+    where it stood before. ``changes`` (where a page turns) move with the text,
+    and a page that turns where a note goes in turns after it: the note belongs
+    to its anchor's page.
+    """
+    words = [m.span() for m in _WORD_RE.finditer(text)]
+    at: dict[int, list] = {}            # insertion offset -> definitions placed there
+    cursor = 0
+    for note in notes:
+        anchor = f"[^{note.ident}]"
+        k = next((i for i in range(cursor, len(words))
+                  if text[words[i][0]:words[i][1]] == anchor), None)
+        if k is None:
+            at.setdefault(len(text), []).append(note)
+            continue
+        cursor = k + 1
+        end = next((j for j in range(k + 1, len(words)) if _starts_sentence(text, words, j)),
+                   len(words))
+        at.setdefault(words[end - 1][1], []).append(note)
+    for pos in sorted(at, reverse=True):
+        block = "\n\n" + "\n\n".join(f"[^{n.ident}]: {_plain(n.definition)}" for n in at[pos])
+        rest = len(text) - pos
+        tail = text[pos:].lstrip()
+        if tail:
+            block += "\n\n"
+        skipped = rest - len(tail)          # the space the break replaces
+        text = text[:pos] + block + tail
+        changes = [(off if off < pos else
+                    pos + len(block) if off < pos + skipped else
+                    off + len(block) - skipped, page)
+                   for off, page in changes]
+    return text, changes
 
 
 def _join(text: str, piece: str) -> str:
