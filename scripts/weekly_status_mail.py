@@ -41,6 +41,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.archilles import runtime_lock
+from src.archilles.console_title import name_console_window
 from src.archilles.config import load_master_config
 from src.archilles.orphan_guard import ORPHAN_COUNT_LIMIT
 from src.archilles.watchdog import (
@@ -274,6 +275,7 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true",
                         help="Build mail body and print to stdout, do not send")
     args = parser.parse_args()
+    name_console_window("Archilles - Status-Mail")
 
     home_archilles = Path.home() / ".archilles"
     home_archilles.mkdir(parents=True, exist_ok=True)
