@@ -128,3 +128,69 @@ def test_no_block_tags_at_all_still_uses_whole_document_fallback(tmp_path):
     html = "<html><body><div>ONLY_DIV_TEXT</div></body></html>"
     full_text = _extract(tmp_path, html)
     assert "ONLY_DIV_TEXT" in full_text
+
+
+# ── inline markup, page chrome, sections ──────────────────────────────
+
+
+def test_inline_markup_does_not_glue_words(tmp_path):
+    html = "<html><body><p>Der <em>Codex</em> wurde <a href='x'>1890</a> gefunden.</p></body></html>"
+    assert _extract(tmp_path, html) == "Der Codex wurde 1890 gefunden."
+
+
+def test_inline_markup_inside_a_word_stays_one_word(tmp_path):
+    html = "<html><body><p><i>Hamlet</i>'s <b>pre</b>fix</p></body></html>"
+    assert _extract(tmp_path, html) == "Hamlet's prefix"
+
+
+def test_site_chrome_is_dropped_but_article_header_and_footer_are_kept(tmp_path):
+    html = (
+        "<html><body>"
+        "<header>SITE_MENU</header><nav>NAV_LINKS</nav>"
+        "<article><header><h1>Artikeltitel</h1><p>Von A. Autor</p></header>"
+        "<p>Text.</p><footer><p>1 Eine Anmerkung.</p></footer></article>"
+        "<footer>COPYRIGHT</footer>"
+        "</body></html>"
+    )
+    text = _extract(tmp_path, html)
+    for kept in ("Artikeltitel", "Von A. Autor", "Text.", "1 Eine Anmerkung."):
+        assert kept in text
+    for dropped in ("SITE_MENU", "NAV_LINKS", "COPYRIGHT"):
+        assert dropped not in text
+
+
+def test_without_article_chrome_outside_sections_is_dropped(tmp_path):
+    html = (
+        "<html><body><header>SITE_MENU</header>"
+        "<section><header><h2>Teil</h2></header><p>Inhalt.</p></section>"
+        "<footer>COPYRIGHT</footer></body></html>"
+    )
+    text = _extract(tmp_path, html)
+    assert "Teil" in text and "Inhalt." in text
+    assert "SITE_MENU" not in text and "COPYRIGHT" not in text
+
+
+def test_chunks_carry_their_headings(tmp_path):
+    html = (
+        "<html><head><title>Seite</title></head><body>"
+        "<h1>Seitentitel</h1><p>Einleitung.</p>"
+        "<h2>Erstes Kapitel</h2><p>Eins.</p>"
+        "<h3>Ein Abschnitt</h3><p>Eins-a.</p>"
+        "<h2>Zweites Kapitel</h2><p>Zwei.</p>"
+        "</body></html>"
+    )
+    p = tmp_path / "doc.html"
+    p.write_text(html, encoding="utf-8")
+    chunks = HTMLExtractor().extract(p).chunks
+    where = {c["text"].split("\n\n")[-1]: c["metadata"] for c in chunks}
+    assert where["Einleitung."]["section_title"] == "Seitentitel"
+    assert where["Eins."]["section_title"] == "Erstes Kapitel"
+    assert where["Eins-a."]["section_title"] == "Ein Abschnitt"
+    assert where["Zwei."]["section_title"] == "Zweites Kapitel"
+    assert all(m["title"] == "Seite" for m in where.values())
+
+
+def test_latin1_page_is_still_decoded(tmp_path):
+    p = tmp_path / "doc.html"
+    p.write_bytes("<html><body><p>Größere Übel für Gräber.</p></body></html>".encode("latin-1"))
+    assert "Größere Übel für Gräber." in HTMLExtractor().extract(p).full_text
