@@ -72,6 +72,22 @@ def test_a_permitted_write_backs_up_once_and_is_journalled(home, calls):
     assert [json.loads(x)["action"] for x in lines] == ["add_format", "set_custom"]
 
 
+def test_only_the_newest_backups_stay(home, monkeypatch):
+    import os
+    folder = home / ".archilles" / "backups"
+    folder.mkdir(parents=True)
+    for i in range(5):
+        old = folder / f"metadata_2026010{i}_000000.db"
+        old.write_bytes(b"old")
+        os.utime(old, (1_000_000 + i, 1_000_000 + i))
+    (home / "metadata.db").write_bytes(b"db")
+    target = lw.backup_calibre(home)
+    left = sorted(p.name for p in folder.glob("metadata_*.db"))
+    assert len(left) == lw.KEEP_BACKUPS
+    assert target.name in left
+    assert "metadata_20260104_000000.db" in left     # the newest old one
+
+
 def test_no_write_while_calibre_runs(home, calls, monkeypatch):
     _switch(home, calibre=True)
     monkeypatch.setattr(lw, "app_running", lambda target: True)
