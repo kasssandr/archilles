@@ -53,6 +53,7 @@ class UniversalExtractor:
         self,
         chunk_size: int = 512,
         overlap: int = 128,
+        section_cut: str = "heading",
         enable_ocr: bool = False,
         force_ocr: bool = False,
         ocr_backend: OCRBackend = OCRBackend.AUTO,
@@ -65,6 +66,8 @@ class UniversalExtractor:
         Args:
             chunk_size: Target chunk size in tokens
             overlap: Overlap between chunks in tokens
+            section_cut: Where a Scriptor bundle's chunks must end
+                (``IndexRecipe.section_cut``)
             enable_ocr: Enable OCR for scanned PDFs (auto-detect)
             force_ocr: Force OCR even for digital PDFs
             ocr_backend: OCR backend to use (AUTO, TESSERACT, LIGHTON, OLMOCR)
@@ -94,7 +97,8 @@ class UniversalExtractor:
         )
         self.scriptor_extractor = ScriptorExtractor(
             chunk_size=chunk_size,
-            overlap=overlap
+            overlap=overlap,
+            section_cut=section_cut,
         )
 
         # Initialize Calibre converter (None when not installed)

@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from scriptor.document import Bundle, ParsedDoc, load_bundle, parse_prepared, region_at
+from scriptor.document import Bundle, ParsedDoc, load_bundle, region_at
 from scriptor.reflow.pagelabel import PAGE_MARKER_RE
 from scriptor.reflow.regions import APPARATUS, region_of_heading
 from scriptor.structure import Tree, is_packaging
@@ -52,6 +52,8 @@ _HEADING_RE = re.compile(r"(#{1,6})[ \t]+(?=\S)")
 _ANCHOR_WORD_RE = re.compile(r"\[\^\d+\]")
 _PARA_BREAK_RE = re.compile(r"\n[ \t]*\n\s*")
 _WORD_RE = re.compile(r"\S+")
+# Where a chunk must end (IndexRecipe.section_cut).
+_CUTS = ('heading', 'chapter')
 
 
 def region_to_section_type(region: str) -> str:
@@ -117,16 +119,19 @@ class _Page:
 
 @dataclass(frozen=True)
 class _Unit:
-    """One paragraph of the full text, with the definitions bound to it."""
+    """One paragraph of the full text, with the definitions bound to it.
+
+    ``chapter``, ``section_title`` and ``section`` are what the outline tree
+    says of the heading the paragraph stands under (``Tree.fields_of``);
+    ``cuts`` are the keys a chunk may not run across, one per section cut.
+    """
     start: int
     end: int
     region: str
     chapter: str | None
     section_title: str | None
-
-    @property
-    def section(self) -> tuple:
-        return self.region, self.chapter, self.section_title
+    section: str | None
+    cuts: dict[str, tuple]
 
 
 class _Composition:
@@ -168,6 +173,13 @@ class _Composition:
 class ScriptorExtractor(BaseExtractor):
     """Read a Scriptor master, and the pagination sidecar beside it, into chunks."""
 
+    def __init__(self, chunk_size: int = 512, overlap: int = 128,
+                 section_cut: str = 'heading') -> None:
+        super().__init__(chunk_size=chunk_size, overlap=overlap)
+        if section_cut not in _CUTS:
+            raise ValueError(f"section_cut must be one of {_CUTS}, not {section_cut!r}")
+        self.section_cut = section_cut
+
     def supports(self, file_path: Path) -> bool:
         """A Scriptor master: Markdown whose metadata block names a format_version."""
         return is_scriptor_master(file_path)
@@ -183,7 +195,7 @@ class ScriptorExtractor(BaseExtractor):
             raise ExtractionError(f"{file_path.name} is not a Scriptor master: no format_version")
         _check_version(bundle.format_version, file_path)
 
-        doc = parse_prepared(bundle.text)
+        doc = bundle.doc   # the parse bundle.headings' offsets refer to
         comp, orphans = _compose(bundle, doc, scientific=bundle.chunking_strategy == 'scientific')
         full_text = comp.text
         chunks = self._chunks(comp, full_text, file_path, bundle.format_version)
@@ -209,20 +221,25 @@ class ScriptorExtractor(BaseExtractor):
     def _chunks(self, comp: _Composition, full_text: str, file_path: Path,
                 producer_version: str) -> list[dict]:
         chunks = []
-        for units in _sections(comp.units):
-            first = units[0]
+        for units in _sections(comp.units, self.section_cut):
+            starts = [u.start for u in units]
             for start, end in self._spans(full_text, units):
                 page = comp.page_at(start)
+                # The chunk is addressed by its first character: its page, and
+                # the heading it stands under (under the chapter cut a chunk
+                # may open in any section of its chapter).
+                here = units[max(0, bisect.bisect_right(starts, start) - 1)]
                 meta = ChunkMetadata(
                     source_file=str(file_path),
                     format='scriptor',
                     page=page.pos,
                     page_label=page.label,
                     label_source=page.source,
-                    chapter=first.chapter,
-                    section_title=first.section_title,
-                    section_type=region_to_section_type(first.region),
-                    region=first.region,
+                    chapter=here.chapter,
+                    section=here.section,
+                    section_title=here.section_title,
+                    section_type=region_to_section_type(here.region),
+                    region=here.region,
                     producer_version=producer_version,
                     char_start=start,
                     char_end=end,
@@ -287,15 +304,27 @@ def _compose(bundle: Bundle, doc: ParsedDoc, *, scientific: bool) -> tuple[_Comp
     notes = sorted((f for f in doc.footnotes if f.anchor_offset is not None),
                    key=lambda f: f.anchor_offset)
     comp = _Composition()
+    outline = _Outline(bundle)
     mi = ni = 0
     region: str | None = None
-    chapter = section_title = None
+    frame = 0                          # counts the runs of one region
+    node: int | None = None            # the outline node the text stands under
+    # The '#' titles in force, as the heading cut has always read them: a chunk
+    # ends where the level-1 title or the last deeper one changes.
+    hash_chapter = hash_section = None
     heading_run: int | None = None     # start of the headings still waiting for their page
+    # The units wait for the tree: it holds only the headings this reading
+    # meets as headings, which is known when the body has been read.
+    pending: list[tuple] = []
+
+    def unit(start: int, end: int) -> None:
+        pending.append((start, end, region or '', node, (region, hash_chapter, hash_section)))
 
     for ps, pe in _paragraphs(body):
         if (here := region_at(doc, ps)) != region:
             # A region is a new frame; the last chapter heading does not govern it.
-            region, chapter, section_title = here, None, None
+            region, node, hash_chapter, hash_section = here, None, None, None
+            frame += 1
 
         inner = []
         while mi < len(marks) and marks[mi][0] < pe:
@@ -310,9 +339,12 @@ def _compose(bundle: Bundle, doc: ParsedDoc, *, scientific: bool) -> tuple[_Comp
             changes = [(max(0, off - cut), page) for off, page in changes]
             level, title = len(heading.group(1)), text.split('\n', 1)[0].strip()
             if level == 1:
-                chapter, section_title = title, None
+                hash_chapter, hash_section = title, None
             else:
-                section_title = title
+                hash_section = title
+            found = outline.node_in(ps, pe, frame)
+            if found is not None:
+                node = found
 
         if scientific:
             mine = []
@@ -329,7 +361,7 @@ def _compose(bundle: Bundle, doc: ParsedDoc, *, scientific: bool) -> tuple[_Comp
             continue
 
         start = comp.add(text)
-        comp.units.append(_Unit(start, comp.length, region, chapter, section_title))
+        unit(start, comp.length)
         for i, (off, page) in enumerate(changes):
             # Scriptor keeps a page marker out of a heading and sets it before
             # the next block instead ("A pending page marker is NOT pulled into
@@ -350,8 +382,103 @@ def _compose(bundle: Bundle, doc: ParsedDoc, *, scientific: bool) -> tuple[_Comp
         # Only a user edit leaves a definition without its anchor (Scriptor gives
         # hanging notes a synthetic one, spec §4.3). Kept rather than dropped.
         start = comp.add('\n\n'.join(f"[^{f.ident}]: {_plain(f.definition)}" for f in orphans))
-        comp.units.append(_Unit(start, comp.length, region or '', chapter, section_title))
+        unit(start, comp.length)
+
+    outline.build()
+    for start, end, reg, at, heading_key in pending:
+        chapter, section_title, section = outline.fields(at)
+        comp.units.append(_Unit(start, end, reg, chapter, section_title, section, {
+            'heading': heading_key,
+            'chapter': (heading_key[0], outline.chapter_node(at)),
+        }))
     return comp, len(orphans)
+
+
+class _Outline:
+    """The bundle's headings as Scriptor's outline tree (outline B6).
+
+    Depths from the structure sidecar where it lists the master's headings,
+    else from the hashes (``Bundle.heading_depths``); the chapter level the
+    sidecar declares, else the tree's own reading -- the derivation the EPUB
+    and PDF paths use, not a second one.
+
+    The tree holds the headings that open a paragraph, the ones this reader
+    has always taken for headings; a '#' line inside a paragraph (a
+    bibliography line the producer misread) stays text and governs nothing.
+    Node numbers handed out while reading are the bundle's heading indices,
+    and ``build`` maps them onto the tree.
+    """
+
+    def __init__(self, bundle: Bundle) -> None:
+        self._heads = bundle.headings
+        self._depths = bundle.heading_depths()
+        self._starts = [h.start for h in self._heads]
+        self._declared = bundle.chapter_level
+        self._next = 0
+        self._used: list[int] = []
+        self._index: dict[int, int] = {}
+        self._frames: list[int] = []      # the region run each used heading stands in
+        self._frame_of: dict[int, int] = {}
+        self.tree: Tree | None = None
+        self.level = 1
+
+    def node_in(self, start: int, end: int, frame: int) -> int | None:
+        """The heading whose line opens the paragraph body[start:end], in reading
+        order; ``frame`` numbers the run of one region it stands in."""
+        while self._next < len(self._starts) and self._starts[self._next] < start:
+            self._next += 1
+        if self._next < len(self._starts) and self._starts[self._next] < end:
+            self._next += 1
+            self._used.append(self._next - 1)
+            self._frame_of[self._next - 1] = frame
+            return self._next - 1
+        return None
+
+    def build(self) -> None:
+        if not self._used:
+            return
+        self._index = {k: i for i, k in enumerate(self._used)}
+        self._frames = [self._frame_of[k] for k in self._used]
+        self.tree = Tree.from_headings(((self._depths[k], self._heads[k].text) for k in self._used),
+                                       region_of=region_of_heading)
+        self.level = self._declared or self.tree.chapter_level() or 1
+
+    def fields(self, heading: int | None) -> tuple[str | None, str | None, str | None]:
+        """chapter, section_title and section of the bundle's ``heading``."""
+        if heading is None or self.tree is None:
+            return None, None, None
+        node = self._index[heading]
+        f = self.tree.fields_of(node, self.level)
+        chapter = _plain(f.chapter) or None
+        if chapter is not None and self._foreign(self._on_level(node), node):
+            chapter = None
+        # The tree reads the master's '#' lines as written; the index reads
+        # titles as the text has them, escapes resolved (spec §4.5).
+        return chapter, _plain(f.section_title) or None, f.section or None
+
+    def chapter_node(self, heading: int | None) -> int | None:
+        """The tree node that opens the chapter the bundle's ``heading`` lies
+        in: its ancestor-or-self on the chapter level or above
+        (``Tree.fields_of``'s rule); where that one lies in another region,
+        the outermost ancestor-or-self in its own region."""
+        if heading is None or self.tree is None:
+            return None
+        node = self._index[heading]
+        found = self._on_level(node)
+        if not self._foreign(found, node):
+            return found
+        chain = [node] + self.tree.ancestors(node)
+        return [j for j in chain if not self._foreign(j, node)][-1]
+
+    def _on_level(self, node: int) -> int:
+        chain = [node] + self.tree.ancestors(node)
+        return next((j for j in chain if self.tree.nodes[j].depth <= self.level), node)
+
+    def _foreign(self, ancestor: int, node: int) -> bool:
+        """A region is a new frame: a chapter heading in front of it does not
+        govern it -- not across front matter into a main text whose chapters
+        stand a level deeper, nor across a block of notes into the text after."""
+        return self._frames[ancestor] != self._frames[node]
 
 
 def _effective_marks(bundle: Bundle, doc: ParsedDoc) -> list[tuple[int, int, _Page]]:
@@ -461,10 +588,12 @@ def _plain(text: str) -> str:
     return _ESCAPE_RE.sub(r'\1', _PAGE_ANCHOR_RE.sub('', text))
 
 
-def _sections(units: list[_Unit]) -> list[list[_Unit]]:
-    """Runs of paragraphs under one region, chapter and section: a chunk never
-    spans two, so its section_type holds for all of its text."""
-    return [list(run) for _, run in itertools.groupby(units, key=lambda u: u.section)]
+def _sections(units: list[_Unit], cut: str = 'heading') -> list[list[_Unit]]:
+    """Runs of paragraphs a chunk may not leave: under one region and, by the
+    section cut, one heading (``"heading"``) or one chapter (``"chapter"``).
+    The region is part of either key, so a chunk's section_type holds for all
+    of its text."""
+    return [list(run) for _, run in itertools.groupby(units, key=lambda u: u.cuts[cut])]
 
 
 def _starts_sentence(text: str, words: list[tuple[int, int]], k: int) -> bool:
