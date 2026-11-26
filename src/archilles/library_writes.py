@@ -107,8 +107,15 @@ def journal(target: str, action: str, detail: dict[str, Any], *,
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+KEEP_BACKUPS = 3
+
+
 def backup_calibre(library: Path) -> Path | None:
-    """Copy ``metadata.db`` aside, once per library and process."""
+    """Copy ``metadata.db`` aside, once per library and process.
+
+    Only the newest ``KEEP_BACKUPS`` copies stay; every writing run makes
+    one, and at some 80 MB each they would otherwise fill the disk.
+    """
     library = Path(library)
     if library in _backed_up:
         return None
@@ -120,6 +127,11 @@ def backup_calibre(library: Path) -> Path | None:
     target = folder / f"metadata_{datetime.now():%Y%m%d_%H%M%S}.db"
     shutil.copy2(source, target)
     _backed_up.add(library)
+    copies = sorted(folder.glob("metadata_*.db"), key=lambda p: p.stat().st_mtime,
+                    reverse=True)
+    for old in copies[KEEP_BACKUPS:]:
+        if old != target:
+            old.unlink()
     return target
 
 
