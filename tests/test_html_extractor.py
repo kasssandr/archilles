@@ -194,3 +194,62 @@ def test_latin1_page_is_still_decoded(tmp_path):
     p = tmp_path / "doc.html"
     p.write_bytes("<html><body><p>Größere Übel für Gräber.</p></body></html>".encode("latin-1"))
     assert "Größere Übel für Gräber." in HTMLExtractor().extract(p).full_text
+
+
+# ── empty article shells, web snapshots via trafilatura ───────────────
+
+
+def test_an_empty_article_shell_is_passed_over(tmp_path):
+    """Reddit sets an <article> and renders the post beside it."""
+    body = " ".join(["Satz des Beitrags."] * 40)
+    html = f"<html><body><article><span>Teilen</span></article><div><p>{body}</p></div></body></html>"
+    assert "Satz des Beitrags." in _extract(tmp_path, html)
+
+
+_SNAPSHOT_HEAD = "<!DOCTYPE html><html><!--\n Page saved with SingleFile \n url: https://example.org/a \n-->"
+
+
+def _snapshot(paragraphs: int) -> str:
+    text = "".join(
+        f"<p>Absatz {i}: Die priesterlichen Abteilungen wurden in der rabbinischen "
+        f"Literatur bewahrt und in Inschriften aus Synagogen erwähnt.</p>"
+        for i in range(paragraphs))
+    return (
+        _SNAPSHOT_HEAD + "<head><title>Seite</title></head><body>"
+        "<div class='menu'><a href='/'>Start</a> <a href='/k'>Kontakt</a> <a href='/n'>Newsletter abonnieren</a></div>"
+        f"<div class='content'><h1>Priesterliche Abteilungen</h1>{text}</div>"
+        "<div class='box'><p>Get our award-winning newsletter free to your inbox daily.</p></div>"
+        "</body></html>"
+    )
+
+
+def test_web_snapshot_goes_through_trafilatura(tmp_path):
+    import pytest
+    pytest.importorskip("trafilatura")
+    p = tmp_path / "snap.html"
+    p.write_text(_snapshot(12), encoding="utf-8")
+    result = HTMLExtractor().extract(p)
+    assert "Absatz 11:" in result.full_text
+    assert "award-winning newsletter" not in result.full_text
+    assert any(c["metadata"]["section_title"] == "Priesterliche Abteilungen" for c in result.chunks)
+
+
+def test_web_snapshot_keeps_own_reading_when_trafilatura_loses_text(tmp_path, monkeypatch):
+    from src.extractors import html_extractor
+    monkeypatch.setattr(
+        html_extractor, "main_content_sections",
+        lambda raw: [{"level": None, "heading": None, "paras": ["Absatz 0: nur ein Rest."]}])
+    p = tmp_path / "snap.html"
+    p.write_text(_snapshot(12), encoding="utf-8")
+    assert "Absatz 11:" in HTMLExtractor().extract(p).full_text
+
+
+def test_page_without_snapshot_marker_skips_trafilatura(tmp_path, monkeypatch):
+    from src.extractors import html_extractor
+    def fail(raw):
+        raise AssertionError("trafilatura must not run")
+    monkeypatch.setattr(html_extractor, "main_content_sections", fail)
+    html = _snapshot(3).replace("Page saved with SingleFile", "")
+    p = tmp_path / "page.html"
+    p.write_text(html, encoding="utf-8")
+    assert "Absatz 2:" in HTMLExtractor().extract(p).full_text

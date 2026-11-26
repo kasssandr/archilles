@@ -11,6 +11,7 @@ from .base import BaseExtractor
 from .html_blocks import blocks
 from .models import ExtractedText, ChunkMetadata
 from .exceptions import ExtractionError
+from .web_main_content import is_web_snapshot, main_content_sections
 
 # Never content.
 _DROP_TAGS = ['script', 'style', 'noscript', 'template']
@@ -19,6 +20,11 @@ _DROP_TAGS = ['script', 'style', 'noscript', 'template']
 # date, and a <footer> often the notes, so those are kept there.
 _CHROME_TAGS = ['nav', 'header', 'footer']
 _HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']
+# An <article>/<main> with less of the page's words than this is a shell.
+_MIN_ROOT_SHARE = 0.2
+# trafilatura's text of a snapshot is kept from this share of the own
+# reading's words on; below it, it cut text and not only the site chrome.
+_MIN_MAIN_CONTENT_SHARE = 0.5
 
 # Placed at the start of each heading so that the paragraph list reports it.
 _HEADING_OPEN, _HEADING_CLOSE = chr(0xE004), chr(0xE005)
@@ -49,20 +55,27 @@ def _content_root(soup: BeautifulSoup):
     """The element that holds the page's text, and whether it is the whole page.
 
     A single outermost <article> is the text; failing that a single <main>;
-    failing both the body, from which the site chrome is then removed.
+    failing both the body, from which the site chrome is then removed. An
+    article or main that holds almost none of the page's words is a shell
+    (Reddit renders its posts outside the <article> it sets) and is passed
+    over.
     """
+    body = soup.body or soup
+    page_words = len(body.get_text(' ').split())
+
+    def holds_the_text(el) -> bool:
+        return len(el.get_text(' ').split()) >= _MIN_ROOT_SHARE * page_words
+
     articles = [a for a in soup.find_all('article') if not a.find_parent('article')]
-    if len(articles) == 1:
+    if len(articles) == 1 and holds_the_text(articles[0]):
         return articles[0], False
     mains = soup.find_all('main')
-    if len(mains) == 1:
+    if len(mains) == 1 and holds_the_text(mains[0]):
         return mains[0], False
-    return (soup.body or soup), True
+    return body, True
 
 
 def _strip(root, whole_page: bool) -> None:
-    for element in root.find_all(_DROP_TAGS):
-        element.decompose()
     for element in root.find_all('nav'):
         element.decompose()
     if whole_page:
@@ -86,6 +99,22 @@ def _sections(paragraphs: List[tuple]) -> List[dict]:
     return [s for s in sections if s['paras']]
 
 
+def _words(sections: List[dict]) -> int:
+    return sum(len(p.split()) for s in sections for p in s['paras'])
+
+
+def _prefer_main_content(raw: bytes, own: List[dict]) -> List[dict]:
+    """trafilatura's reading of a web snapshot, unless it lost too much.
+
+    Below ``_MIN_MAIN_CONTENT_SHARE`` of the own reading's words it dropped
+    more than the site chrome, and the own reading is kept.
+    """
+    main = main_content_sections(raw)
+    if main and _words(main) >= _MIN_MAIN_CONTENT_SHARE * _words(own):
+        return main
+    return own
+
+
 class HTMLExtractor(BaseExtractor):
     """Extract text from HTML files, preserving structure."""
 
@@ -101,6 +130,9 @@ class HTMLExtractor(BaseExtractor):
 
         - Takes the page's article (or main) and drops scripts, styles and
           the site chrome around it
+        - A page saved from the web (SingleFile, "save page as") goes
+          through trafilatura, which separates text from site chrome far
+          better; its reading is kept unless it is under half of the own
         - One paragraph per block element; inline markup (links, italics)
           joins the words around it
         - Cuts the text at headings: each chunk carries the heading above it
@@ -126,6 +158,8 @@ class HTMLExtractor(BaseExtractor):
             soup = BeautifulSoup(html_content, 'html.parser')
             title_tag = soup.find('title')
             page_title = ' '.join(title_tag.get_text().split()) if title_tag else None
+            for element in soup(_DROP_TAGS):
+                element.decompose()
 
             root, whole_page = _content_root(soup)
             _strip(root, whole_page)
@@ -133,6 +167,8 @@ class HTMLExtractor(BaseExtractor):
                 heading.insert(0, f"{_HEADING_OPEN}{heading.name[1]}{_HEADING_CLOSE}")
 
             sections = _sections(blocks(root, _HEADING_SENTINEL_RE))
+            if is_web_snapshot(raw_data):
+                sections = _prefer_main_content(raw_data, sections)
             toc = [{'title': s['heading'], 'level': s['level']}
                    for s in sections if s['heading']]
 
