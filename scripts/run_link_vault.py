@@ -45,6 +45,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.archilles import runtime_lock
+from src.archilles.console_title import name_console_window
 from src.archilles.config import load_master_config
 
 
@@ -107,6 +108,7 @@ def main() -> int:
                         help="Path to the external link_vault.py (overrides the "
                              "source's link_vault_script config key)")
     args = parser.parse_args()
+    name_console_window("Archilles - Vault-Linker")
 
     master = load_master_config()
     if master is None:

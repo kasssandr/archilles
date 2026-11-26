@@ -45,6 +45,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.archilles import process_lifetime, runtime_lock
+from src.archilles.console_title import name_console_window
 from src.archilles.config import load_master_config
 from src.archilles.watchdog import COMPLETED_EXIT_CODES
 
@@ -285,6 +286,11 @@ def main() -> int:
             f"(only Calibre has phases A/B).",
             file=sys.stderr,
         )
+
+    is_calibre = (src.adapter or "calibre") == "calibre"
+    name_console_window(
+        f"Archilles - Routine {src.name}" + (f" Phase {phase}" if is_calibre else "")
+    )
 
     library_path = Path(src.library_path)
     archilles_dir = library_path / ".archilles"
