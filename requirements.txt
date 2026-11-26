@@ -8,7 +8,8 @@ pdfplumber==0.11.0  # PDF extraction (layout-aware)
 pymupdf>=1.24  # PyMuPDF (fallback for PDF); archilles-scriptor needs >=1.24
 ebooklib==0.18  # EPUB extraction
 beautifulsoup4==4.12.2  # HTML/XML parsing
-lxml==5.1.0  # XML parser for BeautifulSoup
+lxml==6.1.3  # XML parser for BeautifulSoup; trafilatura needs >=6.1.3
+trafilatura==2.4.0  # main content of saved web pages (Zotero snapshots)
 
 # File format detection (optional - improves format detection accuracy)
 # WINDOWS USERS: Use python-magic-bin instead (includes required DLL):
