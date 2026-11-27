@@ -40,7 +40,7 @@ def _make_rag(events, *, content_books=(), pending=(), encode=None):
     """Recording mock; ``events`` collects ('embed'|'delete'|'add', detail)
     in call order so tests can assert the delete-after-embed ordering."""
 
-    def default_encode(texts, show_progress_bar=False, convert_to_numpy=True):
+    def default_encode(texts, batch_size=32, show_progress_bar=False, convert_to_numpy=True):
         events.append(("embed", len(texts)))
         return np.zeros((len(texts), 1024), dtype=np.float32)
 
@@ -91,7 +91,7 @@ class TestReplaceOrdering:
         _write_jsonl(tmp_path, book, 2)
         events = []
 
-        def broken_encode(texts, show_progress_bar=False, convert_to_numpy=True):
+        def broken_encode(texts, batch_size=32, show_progress_bar=False, convert_to_numpy=True):
             raise RuntimeError("remote embedder unreachable")
 
         rag = _make_rag(events, content_books={book}, pending={book},
