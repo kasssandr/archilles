@@ -21,6 +21,8 @@ wiring ``mode``/auto and the watchdog to honour it is a later stage (§10.3/§10
 """
 from dataclasses import dataclass
 
+SECTION_CUTS = ("heading", "chapter")
+
 
 @dataclass(frozen=True)
 class IndexRecipe:
@@ -38,6 +40,10 @@ class IndexRecipe:
             layer, not of throughput: it changes the vector, so an index built
             with it cannot be compared to one built without. Off until P-M1 has
             measured whether the head helps.
+        section_cut: Where a chunk of a Scriptor bundle must end: ``"heading"``
+            at every heading, ``"chapter"`` only on the chapter level and
+            above (P-M1, Tor 3). Identity layer for the same reason as
+            ``context_head``: it changes what the chunks are.
     """
 
     embedding_model: str = "BAAI/bge-m3"
@@ -47,6 +53,11 @@ class IndexRecipe:
     child_overlap: int = 64
     parent_size: int = 2048
     context_head: bool = False
+    section_cut: str = "heading"
+
+    def __post_init__(self) -> None:
+        if self.section_cut not in SECTION_CUTS:
+            raise ValueError(f"section_cut must be one of {SECTION_CUTS}, not {self.section_cut!r}")
 
 
 def default_recipe() -> IndexRecipe:

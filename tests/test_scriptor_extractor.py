@@ -201,6 +201,91 @@ def test_headings_set_chapter_and_section(tmp_path, first_words, chapter, sectio
     assert (meta["chapter"], meta["section_title"]) == (chapter, section_title)
 
 
+PARTS = """[region: main]
+
+# Part I
+
+[p. 1] Vorrede zum ersten Teil.
+
+## Chapter 1
+
+Erster Absatz des ersten Kapitels.
+
+### Erster Abschnitt
+
+Text im ersten Abschnitt.
+
+### Zweiter Abschnitt
+
+Text im zweiten Abschnitt.
+
+## Chapter 2
+
+Text des zweiten Kapitels.
+
+# Part II
+
+## Chapter 3
+
+Text des dritten Kapitels.
+"""
+
+
+@pytest.mark.parametrize("first_words, chapter, section_title", [
+    ("Part I\n", "Part I", None),            # a part above the chapters is its own chapter
+    ("Chapter 1", "Chapter 1", None),
+    ("Erster Abschnitt", "Chapter 1", "Erster Abschnitt"),
+    ("Zweiter Abschnitt", "Chapter 1", "Zweiter Abschnitt"),
+    ("Chapter 3", "Chapter 3", None),
+])
+def test_in_a_volume_with_parts_the_chapter_is_the_node_on_the_chapter_level(
+        tmp_path, first_words, chapter, section_title):
+    """The '#' title alone would make "Part I" the chapter of everything under
+    it; the outline tree knows the chapters stand on level 2 (P-M1 §3)."""
+    meta = _chunk(_extract(_master(tmp_path, body=PARTS, pages=None)), first_words)["metadata"]
+    assert (meta["chapter"], meta["section_title"]) == (chapter, section_title)
+
+
+def test_the_heading_cut_ends_a_chunk_at_every_heading(tmp_path):
+    result = _extract(_master(tmp_path, body=PARTS, pages=None), chunk_size=100_000)
+    assert [c["text"].split("\n", 1)[0] for c in result.chunks] == [
+        "Part I", "Chapter 1", "Erster Abschnitt", "Zweiter Abschnitt",
+        "Chapter 2", "Part II", "Chapter 3"]
+
+
+def test_the_chapter_cut_ends_a_chunk_only_at_a_chapter_or_above(tmp_path):
+    result = _extract(_master(tmp_path, body=PARTS, pages=None), chunk_size=100_000,
+                      section_cut="chapter")
+    assert [c["text"].split("\n", 1)[0] for c in result.chunks] == [
+        "Part I", "Chapter 1", "Chapter 2", "Part II", "Chapter 3"]
+    whole = _chunk(result, "Chapter 1")
+    assert "Text im zweiten Abschnitt." in whole["text"]
+    assert (whole["metadata"]["chapter"], whole["metadata"]["section_title"]) == ("Chapter 1", None)
+
+
+def test_under_the_chapter_cut_a_chunk_is_named_by_the_section_it_opens_in(tmp_path):
+    result = _extract(_master(tmp_path, body=PARTS, pages=None), chunk_size=12, overlap=0,
+                      section_cut="chapter")
+    # Nine words a chunk: "Chapter 1 … Erster Abschnitt", then "Text im ersten
+    # Abschnitt. Zweiter Abschnitt", then "Text im zweiten Abschnitt."
+    for first_words, section_title in (("Text im ersten", "Erster Abschnitt"),
+                                       ("Text im zweiten", "Zweiter Abschnitt")):
+        meta = _chunk(result, first_words)["metadata"]
+        assert (meta["chapter"], meta["section_title"]) == ("Chapter 1", section_title)
+
+
+def test_an_unknown_section_cut_is_refused():
+    with pytest.raises(ValueError, match="section_cut"):
+        ScriptorExtractor(section_cut="paragraph")
+
+
+def test_the_recipe_carries_the_section_cut():
+    from src.archilles.recipe import IndexRecipe, default_recipe
+    assert default_recipe().section_cut == "heading"
+    with pytest.raises(ValueError, match="section_cut"):
+        IndexRecipe(section_cut="paragraph")
+
+
 def test_toc_lists_the_headings_with_their_address(tmp_path):
     result = _extract(_master(tmp_path))
     assert result.toc == [

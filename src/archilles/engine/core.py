@@ -301,6 +301,7 @@ class ArchillesRAG:
         self.extractor = UniversalExtractor(
             chunk_size=self.recipe.child_chunk_size,
             overlap=self.recipe.child_overlap,
+            section_cut=self.recipe.section_cut,
             enable_ocr=enable_ocr,
             force_ocr=force_ocr,
             ocr_backend=ocr_backend_enum,
