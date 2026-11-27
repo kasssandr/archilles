@@ -35,7 +35,7 @@ def _write_jsonl(dir_path, book_id, n_chunks):
     return path
 
 
-def _fake_encode(texts, show_progress_bar=False, convert_to_numpy=True):
+def _fake_encode(texts, batch_size=32, show_progress_bar=False, convert_to_numpy=True):
     n = len(texts) if isinstance(texts, list) else 1
     return np.zeros((n, 1024), dtype=np.float32)
 

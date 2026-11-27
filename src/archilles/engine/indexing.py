@@ -956,6 +956,26 @@ class Indexer:
             print(f"    Replaced {deleted} existing chunk(s)")
         return deleted
 
+    def _encode_local(self, texts: List[str], progress: bool = False) -> np.ndarray:
+        """Embed a book's texts on the local model, in the plan's batch size.
+
+        One ``encode()`` call for all of them rather than one per batch of
+        neighbours in reading order: sentence-transformers sorts the texts by
+        length before it batches them and restores the order afterwards, so a
+        batch is padded to texts of similar length instead of to the longest
+        of eight neighbours. On two probe volumes (P-M1, 2026-11-27) that cut
+        the padded tokens from 1.20-1.27x to 1.02-1.07x of the real ones. The
+        vectors do not change beyond rounding: padding is masked out.
+        """
+        if not texts:
+            return np.array([])
+        return self._rag.embedding_model.encode(
+            texts,
+            batch_size=self._rag.batch_size,
+            show_progress_bar=progress,
+            convert_to_numpy=True,
+        )
+
     def _text_source(self, book_path: Path, book_id: str) -> Path:
         """Where the book's text is read from: its Scriptor bundle, if the
         library holds one for ``book_id``, else the book file itself.
@@ -1079,19 +1099,7 @@ class Indexer:
         head_on = self._rag.recipe.context_head
         texts = [embed_text_for(chunk, head_on) or chunk['text']
                  for chunk in extracted.chunks]
-        embedding_batches = []
-
-        # Batch process for speed (batch_size determined by profile)
-        for i in tqdm(range(0, len(texts), self._rag.batch_size), desc="    Embedding"):
-            batch = texts[i:i+self._rag.batch_size]
-            batch_embeddings = self._rag.embedding_model.encode(
-                batch,
-                show_progress_bar=False,
-                convert_to_numpy=True
-            )
-            embedding_batches.append(batch_embeddings)
-
-        embeddings_array = np.concatenate(embedding_batches) if embedding_batches else np.array([])
+        embeddings_array = self._encode_local(texts, progress=True)
 
         embed_time = time.time() - start_time
         print(f"  Embed:   {len(embeddings_array)} vectors ({embed_time:.1f}s)")
@@ -1479,15 +1487,7 @@ class Indexer:
                 result = embedder.embed_batch(texts)
                 embeddings_array = result.embeddings
             else:
-                # Local: batch through SentenceTransformer
-                all_emb = []
-                for i in range(0, len(texts), self._rag.batch_size):
-                    batch = texts[i:i + self._rag.batch_size]
-                    batch_emb = self._rag.embedding_model.encode(
-                        batch, show_progress_bar=False, convert_to_numpy=True
-                    )
-                    all_emb.append(batch_emb)
-                embeddings_array = np.concatenate(all_emb, axis=0)
+                embeddings_array = self._encode_local(texts)
 
             embed_time = time.time() - start
 

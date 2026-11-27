@@ -180,7 +180,7 @@ class TestJSONLRoundtrip:
                 f.write(json.dumps(chunk, ensure_ascii=False) + '\n')
 
         # -- Minimal mock for self._rag (only the surface embed_prepared touches) --
-        def fake_encode(texts, show_progress_bar=False, convert_to_numpy=True):
+        def fake_encode(texts, batch_size=32, show_progress_bar=False, convert_to_numpy=True):
             n = len(texts) if isinstance(texts, list) else 1
             return np.zeros((n, 1024), dtype=np.float32)
 
@@ -233,7 +233,7 @@ class TestJSONLRoundtrip:
 
         # tmp_path is empty — no *.jsonl files at all
 
-        def fake_encode(texts, show_progress_bar=False, convert_to_numpy=True):
+        def fake_encode(texts, batch_size=32, show_progress_bar=False, convert_to_numpy=True):
             import numpy as np
             n = len(texts) if isinstance(texts, list) else 1
             return np.zeros((n, 1024), dtype=np.float32)
