@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Optional, Literal
 import logging
+import os
+import sys
 
 logger = logging.getLogger(__name__)
 
@@ -157,6 +159,8 @@ def _get_gpu_info() -> tuple[bool, Optional[str], Optional[float], bool]:
     Returns:
         Tuple of (gpu_available, gpu_name, vram_gb, cuda_available)
     """
+    if _cuda_hidden():
+        return False, None, None, False
     try:
         import torch
 
@@ -177,8 +181,24 @@ def _get_gpu_info() -> tuple[bool, Optional[str], Optional[float], bool]:
         return False, None, None, False
 
 
+def _cuda_hidden() -> bool:
+    """True when CUDA_VISIBLE_DEVICES hides every GPU ("-1" or empty).
+
+    torch would then report no CUDA device, so the answer is known without
+    importing it. That import costs seconds, and the MCP server — which runs
+    with the GPU hidden — detects hardware before it can answer its first
+    request: a client that probes for the modern protocol gives up after
+    about three seconds and falls back to a legacy session.
+    """
+    value = os.environ.get("CUDA_VISIBLE_DEVICES")
+    return value is not None and value.strip() in ("", "-1")
+
+
 def _is_mps_available() -> bool:
     """Check if Apple MPS (Metal Performance Shaders) is available."""
+    if sys.platform != "darwin":
+        # MPS exists only on macOS; no need to import torch to learn that.
+        return False
     try:
         import torch
         return torch.backends.mps.is_available()
