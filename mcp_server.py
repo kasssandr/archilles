@@ -44,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from src import __version__ as ARCHILLES_VERSION
 from src.archilles.stdout_guard import redirect_stdout_to_stderr
+from src.calibre_mcp import skills as mcp_skills
 from src.calibre_mcp.server import CalibreMCPServer, create_mcp_tools
 from src.calibre_mcp.unified_server import UnifiedMCPServer, create_unified_tools
 
@@ -344,11 +345,31 @@ def _tools_call_payload(server, params: dict) -> dict:
     return payload
 
 
-def build_response(server, tools: list[dict], request: dict) -> dict | None:
+def _discover_capabilities(skills_root: Path) -> dict:
+    """Capabilities announced in ``server/discover``.
+
+    The skills extension exists only in handshake-free revisions, so it is
+    declared here and never in a legacy ``initialize``. It requires the
+    resources capability, because skill files are read as resources.
+    """
+    capabilities: dict = {"tools": {}}
+    if mcp_skills.has_skills(skills_root):
+        capabilities["resources"] = {}
+        capabilities["extensions"] = {mcp_skills.SKILLS_EXTENSION: {}}
+    return capabilities
+
+
+def build_response(
+    server,
+    tools: list[dict],
+    request: dict,
+    skills_root: Path = mcp_skills.SKILLS_ROOT,
+) -> dict | None:
     """Turn one JSON-RPC request into its response.
 
     Returns ``None`` for notifications, which take no reply. Free of I/O so
-    the stdio loop and the tests can both drive it directly.
+    the stdio loop and the tests can both drive it directly — apart from
+    reading the skill files under ``skills_root``.
     """
     request_id = request.get("id")
     method = request.get("method")
@@ -380,7 +401,7 @@ def build_response(server, tools: list[dict], request: dict) -> dict | None:
         # to tell a modern server from a legacy one.
         return _ok({
             "supportedVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
-            "capabilities": {"tools": {}},
+            "capabilities": _discover_capabilities(skills_root),
         })
 
     if method == "initialize":
@@ -406,6 +427,32 @@ def build_response(server, tools: list[dict], request: dict) -> dict | None:
         if not params.get("name"):
             return _fail(ERR_INVALID_PARAMS, "Missing required parameter: name")
         return _ok(_tools_call_payload(server, params))
+
+    # Skills extension (io.modelcontextprotocol/skills). Unknown URIs are
+    # invalid params, as the extension prescribes for skills/get.
+    if method == "skills/list":
+        return _ok(mcp_skills.list_skills_payload(skills_root))
+
+    if method == "skills/get":
+        uri = params.get("uri")
+        if not uri:
+            return _fail(ERR_INVALID_PARAMS, "Missing required parameter: uri")
+        payload = mcp_skills.get_skill_payload(uri, skills_root)
+        if payload is None:
+            return _fail(ERR_INVALID_PARAMS, f"No skill is served at {uri}")
+        return _ok(payload)
+
+    if method == "resources/list":
+        return _ok(mcp_skills.list_resources_payload(skills_root))
+
+    if method == "resources/read":
+        uri = params.get("uri")
+        if not uri:
+            return _fail(ERR_INVALID_PARAMS, "Missing required parameter: uri")
+        payload = mcp_skills.read_resource_payload(uri, skills_root)
+        if payload is None:
+            return _fail(ERR_INVALID_PARAMS, f"Resource not found: {uri}", {"uri": uri})
+        return _ok(payload)
 
     return _fail(ERR_METHOD_NOT_FOUND, f"Method not found: {method}")
 
