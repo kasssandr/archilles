@@ -228,8 +228,12 @@ class TestModernMetaValidation:
 # ---------------------------------------------------------------------------
 
 class TestServerDiscover:
-    def test_lists_supported_versions_and_capabilities(self, server):
-        resp = build_response(server, TOOLS, _request("server/discover", modern=True))
+    def test_lists_supported_versions_and_capabilities(self, server, tmp_path):
+        # An empty skills root: the skills extension is covered in
+        # test_mcp_skills.py.
+        resp = build_response(
+            server, TOOLS, _request("server/discover", modern=True), skills_root=tmp_path
+        )
         result = resp["result"]
         assert result["supportedVersions"] == list(SUPPORTED_PROTOCOL_VERSIONS)
         assert result["capabilities"] == {"tools": {}}
@@ -253,7 +257,7 @@ class TestErrorsAndNotifications:
         ) is None
 
     def test_unknown_method_is_method_not_found(self, server):
-        resp = build_response(server, TOOLS, _request("resources/list", modern=True))
+        resp = build_response(server, TOOLS, _request("prompts/list", modern=True))
         assert resp["error"]["code"] == ERR_METHOD_NOT_FOUND
 
     def test_tools_call_without_name_is_invalid_params(self, server):
