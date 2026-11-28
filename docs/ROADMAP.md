@@ -380,7 +380,6 @@ Disziplinspezifische Erweiterungen als kostenpflichtige Add-ons, die die Weitere
 
 **Musical Edition:** Partituranalyse-Integration, musiktheoretische Terminologie, Komponistennetzwerke, epochenbewusste Suche.
 
-Detaillierte Pläne: siehe [EDITIONS.md](EDITIONS.md).
 
 ---
 

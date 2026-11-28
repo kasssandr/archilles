@@ -4,19 +4,19 @@
 
 ### What is Archilles?
 
-Archilles is a semantic search system for Calibre libraries. It uses RAG (Retrieval-Augmented Generation) technology to let you search your books by meaning, not just keywords. Ask a natural-language question and get relevant passages with full citations — from across your entire library, in any language.
+Archilles is a semantic search system for personal libraries in Zotero, Calibre and Obsidian, or any folder of documents. You search by meaning, not only by keyword: ask a question in plain language and get the passages that answer it, each with its citation — from across your whole library, in any language.
 
 ### Is it free?
 
-Yes. Archilles core is MIT licensed and free to use. Future "Special Editions" (discipline-specific extensions) may be offered as commercial add-ons. The core will always remain free and open source.
+Yes. Archilles is MIT licensed and free to use.
 
 ### Does it work offline?
 
-Yes. Everything runs locally on your machine. The only network access is downloading the BGE-M3 embedding model on first run (~2.2 GB, cached permanently afterwards). Once downloaded, Archilles works fully offline.
+Indexing and search do. They run on your machine; the only network access is the download of the BGE-M3 model on first run (~2.2 GB, cached afterwards) and, if you enable it, of the reranker. Whether your questions go online depends on the model you connect: a cloud assistant receives the passages it retrieves, a local model keeps everything on your machine.
 
 ### Do you collect any data?
 
-No. Zero telemetry, no analytics, no tracking of any kind. Your library and your research stay on your machine.
+No. Archilles collects no usage data of any kind.
 
 ---
 
@@ -27,7 +27,7 @@ No. Zero telemetry, no analytics, no tracking of any kind. Your library and your
 - Python 3.11 or higher
 - 8 GB RAM minimum (16 GB recommended for large libraries)
 - ~5 GB free disk space (model ~2.2 GB + index storage)
-- Calibre with an existing library
+- A library in Zotero, Calibre or Obsidian, or a folder of documents
 
 See [INSTALLATION.md](INSTALLATION.md) for the full guide.
 
@@ -41,7 +41,7 @@ Yes. Archilles automatically detects Apple MPS (Metal Performance Shaders) and u
 
 ### Can I use it without Claude Desktop?
 
-Yes. The command-line interface (`scripts/rag_demo.py`) works completely standalone. The MCP integration for Claude Desktop is optional — it's the recommended way to use Archilles, but not required.
+Yes. Any MCP client that launches local servers works the same way, Cursor and Antigravity among them; see [MCP_GUIDE.md](MCP_GUIDE.md). The command-line interface (`scripts/rag_demo.py`) also works standalone.
 
 ---
 
@@ -64,9 +64,9 @@ The first run also downloads the BGE-M3 model (~2.2 GB). After that, only the bo
 
 For a large library, batch indexing runs unattended in the background over days or weeks. Use `--skip-existing` to resume after any interruption.
 
-### Does indexing modify my Calibre library?
+### Does indexing modify my library?
 
-No. Archilles reads from Calibre but never writes to it. Your Calibre library and its `metadata.db` are strictly read-only.
+No. Indexing only reads. Zotero's database and Calibre's `metadata.db` are opened read-only, and the books themselves are never changed.
 
 ### What happens if indexing is interrupted?
 
@@ -75,11 +75,11 @@ Nothing is lost. LanceDB writes are atomic per chunk. Use `--skip-existing` to r
 python scripts/batch_index.py --tag "History" --skip-existing
 ```
 
-### Can I index books not in Calibre?
+### Which libraries can Archilles read?
 
-Yes. As of v0.9, Archilles supports multiple source backends via adapters:
-- **Calibre** (default) — reads metadata from `metadata.db`
+Archilles reads its sources through adapters:
 - **Zotero** — reads from Zotero's SQLite database
+- **Calibre** — reads metadata from `metadata.db`
 - **Obsidian** — indexes Markdown files with YAML frontmatter from an Obsidian vault
 - **Folder** — indexes any directory of supported files (PDF, EPUB, TXT, etc.)
 
@@ -125,11 +125,11 @@ Common reasons:
 
 ### Can I search my annotations and highlights?
 
-Yes. Annotations (Calibre highlights and notes) and Calibre comments are indexed as separate chunk types and searchable via `search_annotations` in the MCP interface, or via `query --mode hybrid` in the CLI.
+Yes. Highlights and notes from Zotero, the Calibre viewer, Kindle and PDF files, and Calibre comments, are indexed as separate chunk types and searchable via `search_annotations` in the MCP interface, or via `query --mode hybrid` in the CLI.
 
-### Can I search multiple libraries?
+### Can I search several libraries at once?
 
-Not currently. Multi-library support is planned for a future release.
+Yes. When the master config (`~/.archilles/config.json`) lists more than one source — Zotero, Calibre, an Obsidian vault — one query searches all of them, and the results are merged by relevance. Each source keeps its own index; see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
@@ -137,7 +137,7 @@ Not currently. Multi-library support is planned for a future release.
 
 ### Which embedding model does it use?
 
-BGE-M3 (`BAAI/bge-m3`) — state-of-the-art multilingual embeddings with 1024 dimensions. It handles 75+ languages and performs well on both short and long texts.
+BGE-M3 (`BAAI/bge-m3`) — multilingual embeddings with 1024 dimensions. It handles 75+ languages and performs well on both short and long texts.
 
 ### Does it use GPU acceleration?
 
@@ -148,16 +148,16 @@ Yes, automatically:
 
 ### Where is the vector database stored?
 
-By default in `.archilles/rag_db/` inside your Calibre library folder. The path is configurable via `.archilles/config.json`:
+By default in `.archilles/rag_db/` inside your library folder. The path is configurable via `.archilles/config.json`:
 ```json
 { "rag_db_path": "/custom/path/to/rag_db" }
 ```
 
-### Does Archilles write anything into my Calibre library folder?
+### Does Archilles write anything into my library folder?
 
-Yes — one subfolder. Archilles creates `.archilles/` inside your Calibre library directory and stores the vector database there (`rag_db/`), and the Scriptor bundles if you build any (`scriptor/`). Your Calibre library files and `metadata.db` are never modified.
+Yes — one subfolder. Archilles creates `.archilles/` inside your library directory and stores the vector database there (`rag_db/`), and the Scriptor bundles if you build any (`scriptor/`). Your library files, Zotero's database and Calibre's `metadata.db` are never modified.
 
-**Backup and sync implications:** The `.archilles/rag_db/` folder can grow to several gigabytes for large libraries. If you back up or sync your Calibre library (Dropbox, OneDrive, NAS mirror, Time Machine), this folder will be included. You may want to:
+**Backup and sync implications:** The `.archilles/rag_db/` folder can grow to several gigabytes for large libraries. If you back up or sync your library (Dropbox, OneDrive, NAS mirror, Time Machine), this folder will be included. You may want to:
 - **Exclude it from sync** if you don't need the index on other devices — it can always be rebuilt by re-indexing
 - **Include it in backups** if re-indexing thousands of books would be costly in time
 
@@ -179,11 +179,11 @@ This downloads an additional ~560 MB model (`bge-reranker-v2-m3`) and improves r
 
 ### Is my library data sent anywhere?
 
-No. All processing — text extraction, embedding, search — happens locally on your machine. Nothing is uploaded anywhere.
+Text extraction, embedding and search run on your machine, and your documents and the index stay there. What leaves it is what your AI assistant retrieves for a question, sent to the model you chose — a cloud assistant by deliberate decision, or a local model. If you connect through a tunnel (ChatGPT, the Gemini app), queries and passages also pass through the tunnel provider.
 
 ### Is it legal to index copyrighted books?
 
-Indexing for personal research use is generally covered by fair use / fair dealing in most jurisdictions. You are responsible for compliance with copyright law in your jurisdiction. Archilles is designed for searching your own legally acquired library.
+Archilles is designed for searching your own legally acquired library. You are responsible for compliance with copyright law in your jurisdiction.
 
 ### Can I use it for commercial research?
 
@@ -193,17 +193,9 @@ The software is MIT licensed (free for commercial use). Compliance with copyrigh
 
 ## Roadmap
 
-### What's planned for v1.0?
+### What is planned next?
 
-- Improved embedding models (domain-specific options)
-- VLM-based OCR for better scanned PDF support
-- Graph RAG (entity relationships)
-
-See [docs/ROADMAP.md](ROADMAP.md) for the full roadmap.
-
-### What are "Special Editions"?
-
-Planned discipline-specific commercial extensions (Historical, Literary, Legal, Musical). The core will remain MIT licensed. See [EDITIONS.md](EDITIONS.md) for details.
+See [ROADMAP.md](ROADMAP.md).
 
 ### Can I contribute?
 

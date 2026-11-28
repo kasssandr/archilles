@@ -22,7 +22,7 @@ A step-by-step guide to setting up Archilles on your machine.
 | Component | Minimum | Notes |
 |-----------|---------|-------|
 | **Python** | 3.11–3.12 | 3.13+ not yet tested; 3.10 and below will not work |
-| **Calibre** | Any recent version | Must have an existing library with books |
+| **A library** | Zotero, Calibre or Obsidian, or a folder | With the documents you want to search |
 | **RAM** | 8 GB | 16 GB recommended for larger libraries |
 | **Disk space** | ~5 GB free | BGE-M3 model (~2.2 GB) + index storage |
 
@@ -87,7 +87,7 @@ Among them is `archilles-scriptor`, fetched from GitHub with git. Archilles need
 
 ### Step 5: Set Your Library Path
 
-Archilles needs to know where your library is (Calibre, Zotero, or a plain folder).
+Archilles needs to know where your library is (Zotero, Calibre, Obsidian, or a plain folder).
 
 **Option A — Environment variable (temporary, for this session):**
 ```powershell
@@ -98,20 +98,20 @@ $env:ARCHILLES_LIBRARY_PATH = "D:\My Library"
 1. Open *Settings → System → About → Advanced system settings → Environment Variables*
 2. Under *User variables*, click *New*
 3. Name: `ARCHILLES_LIBRARY_PATH`
-4. Value: your library path (e.g. `D:\My Calibre Library` or `C:\Users\You\Zotero`)
+4. Value: your library path (e.g. `C:\Users\You\Zotero` or `D:\My Calibre Library`)
 
 > **Default:** If you don't set this, Archilles looks for `C:\Calibre Library`. You must set it if your library is elsewhere.
 
 ### Step 6: Index Your First Book
 
 ```powershell
-python scripts/rag_demo.py index "D:\My Calibre Library\Author Name\Book Title (1)\book.pdf"
+python scripts/rag_demo.py index "D:\Your-Library\Author Name\Book Title\book.pdf"
 ```
 
 **What happens:**
 1. On first run, Archilles downloads the BGE-M3 embedding model (~2.2 GB). This happens once. See [First-Run: Model Download](#first-run-model-download).
 2. The book is extracted, chunked, and embedded. A 300-page PDF takes about 2–15 minutes depending on your hardware.
-3. The index is saved to `.archilles\rag_db\` inside your Calibre library folder.
+3. The index is saved to `.archilles\rag_db\` inside your library folder.
 
 ### Step 7: Test Your Installation
 
@@ -141,11 +141,11 @@ source venv/bin/activate
 pip install -r requirements.txt
 
 # Set library path
-export ARCHILLES_LIBRARY_PATH="/Users/yourname/Calibre Library"
+export ARCHILLES_LIBRARY_PATH="/path/to/your/library"
 # Add this line to ~/.zshrc or ~/.bashrc to make it permanent
 
 # Index a book
-python scripts/rag_demo.py index "/path/to/Calibre Library/Author/Book/book.epub"
+python scripts/rag_demo.py index "/path/to/your/library/Author/Book/book.epub"
 
 # Verify
 python scripts/rag_demo.py stats
@@ -217,7 +217,7 @@ Languages detected: ...
 
 ## Optional Configuration
 
-You can create a configuration file at `.archilles/config.json` inside your Calibre library folder:
+You can create a configuration file at `.archilles/config.json` inside your library folder:
 
 ```json
 {

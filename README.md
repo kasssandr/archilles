@@ -14,7 +14,7 @@
 
 ## What Archilles does
 
-Archilles reads a scholar's library as it stands — the Zotero collections, the Calibre shelves, the Obsidian vault, or any folder of documents — and builds one index across all of them. It indexes not only the texts but the order around them: tags and collections, comments, highlights and margin notes, and within each book its chapters and headings. Close reading takes every word seriously; close indexing does the same for every passage of a whole library.
+Archilles reads a scholar's library as it stands — the Zotero collections, the Calibre shelves, the Obsidian vault, or any folder of documents — and makes all of them searchable with one query. It indexes not only the texts but the order around them: tags and collections, comments, highlights and margin notes, and within each book its chapters and headings. Close reading takes every word seriously; close indexing does the same for every passage of a whole library.
 
 A question in plain language finds the passages that answer it, even where they use other words or another language; names, technical terms and exact phrases are found exactly. Indexes and bibliographies step back by default, so the search lands in the argument itself. Every passage found carries its provenance — book, chapter, page — and can be checked against the book on your own disk.
 
