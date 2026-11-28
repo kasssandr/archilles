@@ -49,6 +49,41 @@ German is allowed only where it is **data, not code**:
 
 Note: parts of the codebase still carry German comments/docstrings from before this rule. New or touched code must be English; a repo-wide cleanup is a separate task.
 
+## Public-facing documents
+
+Applies to README.md, the published docs under docs/, CHANGELOG and any
+text a user of Archilles will read.
+
+The binding style guide is docs/internal/WORDING.md. That folder is
+excluded from git, so the file exists only on the maintainer's machine.
+Read it before changing any public text. Where it is missing, the rules
+below still hold, and new copy is proposed, not written.
+
+1. Sources are always named in this order: Zotero, Calibre, Obsidian,
+   then "any folder of documents". Never Calibre alone and never Calibre
+   first: not in headings, taglines, diagrams, prerequisites, examples
+   or acknowledgements. Calibre is the maintainer's own main library and
+   the oldest adapter in the code; that is not the public order. The
+   website archilles.org follows an order the maintainer set himself;
+   do not "correct" it.
+2. Privacy: never "everything runs locally" or "no data leaves your
+   machine". Documents and index stay local; the reasoning goes to the
+   model the user chooses, a cloud assistant by deliberate choice or a
+   local model.
+3. "Scholars", not "researchers". "Archilles" in running text;
+   ARCHILLES only as the wordmark.
+4. Omit rather than defend: no unbuilt features, no commercial plans,
+   no internal thresholds or weighting factors. Limits a user must know
+   before installing belong in USAGE or FAQ, not in the README.
+5. No book counts, percentages or collection sizes. No "no X, no Y,
+   no Z" lists. No claims of superiority, no named competitors, no
+   endorsement of any AI provider.
+6. Register: the documentation register of docs/WHY.md. Prose, facts
+   instead of adjectives, no rhetorical lists.
+7. The maintainer writes public English copy himself. Propose wording,
+   do not rewrite whole sections unasked, and list every wording change
+   in the commit message.
+
 ## Architecture
 
 Non-obvious constraints and entry points (the rest of the layout is best read from the code):

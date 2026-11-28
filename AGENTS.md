@@ -51,12 +51,14 @@ pytest                 # tests
 
 All source code — comments, docstrings, identifiers, log/error messages and test prose — is written in **English**. German is allowed only where it is data, not code: user-facing locale strings (e.g. `src/archilles/i18n.py`) and the docs under `docs/` that are intentionally German (`DECISIONS.md`, `ROADMAP.md`).
 
+Public-facing text (README, published docs, CHANGELOG) follows the rules in CLAUDE.md, section "Public-facing documents". Read that section before editing any of them.
+
 ## Architecture
 
 The system follows a layered pipeline:
 
 ```
-Library (Calibre, read-only SQLite; Zotero, Obsidian, folders via adapters)
+Library (Zotero via adapter; Calibre, read-only SQLite; Obsidian and folders via adapters)
     ↓
 Text source: the book file, or its Scriptor bundle (<library>/.archilles/scriptor/<key>/)
     ↓

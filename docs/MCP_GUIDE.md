@@ -240,11 +240,11 @@ You do not need to configure this. Whichever revision your client speaks, it is 
 
 ---
 
-## Remote MCP Clients (SSE Transport)
+## Clients That Connect by URL (Streamable HTTP and SSE)
 
-Claude Desktop spawns the MCP server as a subprocess and communicates over **stdio**. Other clients — ChatGPT Desktop, OpenAI Codex, Cursor, VS Code, and any tool that expects a URL rather than a command — communicate over **HTTP/SSE** instead.
+Claude Desktop, Claude Code and Cursor launch the MCP server themselves as a local process and talk to it over **stdio**. Clients that expect a URL rather than a command connect over HTTP instead: **Streamable HTTP** under `/mcp`, or the older **SSE** under `/sse`. The ChatGPT and Gemini apps belong here, and they accept only a URL that is reachable from the internet, not a local one (see the tunnel option below).
 
-Archilles supports both. The SSE mode runs a local HTTP server that any MCP-compatible client can connect to by URL.
+Archilles supports both ways. The HTTP modes run a local server that a client reaches by URL.
 
 ### Starting the SSE Server
 
@@ -371,9 +371,11 @@ On first start, Windows may show a firewall dialog asking whether to allow Pytho
 | Client | Transport | URL |
 |--------|-----------|-----|
 | Claude Desktop / Claude Code | **stdio** (keep existing config) | — |
-| Cursor / VS Code MCP extension | SSE or Streamable HTTP | `http://127.0.0.1:8765/sse` or `/mcp` |
+| Antigravity (Google) | **stdio** (same entry as Claude Desktop, in `~/.gemini/config/mcp_config.json`) | — |
+| Cursor | **stdio** (same config as Claude Desktop); SSE or Streamable HTTP also work | — or `http://127.0.0.1:8765/mcp` |
+| VS Code MCP extension | SSE or Streamable HTTP | `http://127.0.0.1:8765/sse` or `/mcp` |
 | OpenAI Codex CLI | Streamable HTTP | `http://127.0.0.1:8765/mcp` |
-| ChatGPT Desktop | ⚠ not supported (local servers blocked) | — |
+| ChatGPT and Gemini apps | Streamable HTTP, only behind a public HTTPS URL (tunnel) | `https://<tunnel>/mcp` |
 | Any HTTP-based client | SSE or Streamable HTTP | see above |
 
 `--transport sse` uses the classic SSE transport (`/sse` + `/messages/`). `--transport streamable-http` uses the Streamable HTTP transport (`/mcp`, single endpoint for GET and POST) per MCP spec March 2025. Both run on MCP SDK 1.x and speak legacy revisions — the handshake-free 2026-07-28 revision is currently stdio-only (see [Protocol Versions](#protocol-versions)).
