@@ -495,7 +495,10 @@ class MasterConfig:
     # comparable); ``global`` fuses by the query's cosine to each hit, which
     # *is* comparable across sources sharing one embedding model, together
     # with the hit's rank in its own source (see unified_server.fuse_globally).
-    source_merge: str = "interleave"
+    # ``global`` is the default since the measurement of 2026-11-29 (73
+    # topic queries over three sources, blind judgement: more relevant hits
+    # per ten in 21 of 25 differing topics).
+    source_merge: str = "global"
 
 
 SOURCE_MERGE_MODES = ("interleave", "global")
@@ -627,7 +630,7 @@ def load_master_config(path: Path | None = None) -> MasterConfig | None:
 
 def _source_merge(value, cfg_path) -> str:
     if value is None:
-        return "interleave"
+        return "global"
     if value not in SOURCE_MERGE_MODES:
         raise ValueError(
             f"source_merge {value!r} is not one of {SOURCE_MERGE_MODES} (in {cfg_path})"

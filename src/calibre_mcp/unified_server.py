@@ -206,7 +206,7 @@ class UnifiedMCPServer:
         default_source: Optional[str],
         master_dir: Path,
         instance_name: str = "archilles",
-        source_merge: str = "interleave",
+        source_merge: str = "global",
     ):
         if not servers:
             raise ValueError("UnifiedMCPServer requires at least one source")

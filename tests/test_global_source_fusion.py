@@ -119,7 +119,7 @@ def _texts(resp):
 
 
 class TestToolPath:
-    def test_interleave_is_the_default_and_unchanged(self, tmp_path):
+    def test_interleave_still_available(self, tmp_path):
         resp = _unified(tmp_path, "interleave").search_books_with_citations_tool(query="q", top_k=3)
         assert _texts(resp)[:2] in (["cal one", "lab weak"], ["lab weak", "cal one"])
 
@@ -148,6 +148,9 @@ class TestConfig:
         monkeypatch.setenv("ARCHILLES_CONFIG_PATH", str(cfg))
 
         cfg.write_text(json.dumps(base), encoding="utf-8")
+        assert load_master_config().source_merge == "global"
+
+        cfg.write_text(json.dumps({**base, "source_merge": "interleave"}), encoding="utf-8")
         assert load_master_config().source_merge == "interleave"
 
         cfg.write_text(json.dumps({**base, "source_merge": "global"}), encoding="utf-8")
