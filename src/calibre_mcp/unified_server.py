@@ -103,6 +103,56 @@ def merge_source_results(per_source: list, top_k: int) -> list:
     return merged
 
 
+FUSION_K = 60
+
+
+def fuse_globally(per_source: list) -> list:
+    """Fuse per-source result lists into one ranking by comparable evidence.
+
+    The interleave of :func:`merge_source_results` exists because hybrid
+    (RRF) scores of separate indices are not comparable -- but one thing is:
+    the cosine between the query vector and a hit's stored vector, as long
+    as every source was embedded with the same model (the query is encoded
+    once, by the shared model of this process). Two rankings are fused by
+    RRF (k = 60):
+
+    - the global ranking of all candidates by ``cosine`` -- comparable, it
+      lets a strong hit of any source rise and a weak first place sink;
+    - each hit's ``rank`` within its own source -- that carries the keyword
+      evidence of the hybrid search, which has no cross-source scale.
+
+    No source is preferred. A hit without a cosine (vector not found) gets
+    only its source-rank term. Returns *all* candidates, best first, with
+    ``fusion_score`` set and the source's own score kept in
+    ``source_score``; ``score`` becomes the fusion score so that the
+    research boost (multiplicative on ``score``) applies afterwards.
+    """
+    merged = [r for _name, results in per_source for r in results]
+    by_cos = sorted((r for r in merged if r.get("cosine") is not None),
+                    key=lambda r: r["cosine"], reverse=True)
+    cos_rank = {id(r): i for i, r in enumerate(by_cos, 1)}
+    for _name, results in per_source:
+        for fallback, r in enumerate(results, 1):
+            own = r.get("rank") or fallback
+            s = 1.0 / (FUSION_K + own)
+            if id(r) in cos_rank:
+                s += 1.0 / (FUSION_K + cos_rank[id(r)])
+            r["source_score"] = r.get("score")
+            r["fusion_score"] = s
+            r["score"] = s
+    merged.sort(key=lambda r: (r["fusion_score"], r.get("cosine") or -1.0), reverse=True)
+    return merged
+
+
+def attach_cosines(srv: "CalibreMCPServer", results: list, query_vector) -> None:
+    """Set ``cosine`` on each result from its stored vector (looked up by chunk id)."""
+    cos = srv.service.cosines(query_vector, [r.get("metadata", {}).get("id") for r in results])
+    for r in results:
+        cid = r.get("metadata", {}).get("id")
+        if cid in cos:
+            r["cosine"] = cos[cid]
+
+
 def _unavailable_sources(per_source: dict[str, Any]) -> dict[str, Any]:
     """``{"unavailable_sources": {name: reason}}`` for every failed source, else ``{}``.
 
@@ -156,6 +206,7 @@ class UnifiedMCPServer:
         default_source: Optional[str],
         master_dir: Path,
         instance_name: str = "archilles",
+        source_merge: str = "global",
     ):
         if not servers:
             raise ValueError("UnifiedMCPServer requires at least one source")
@@ -169,6 +220,7 @@ class UnifiedMCPServer:
         self.default_source = default_source
         self.master_dir = master_dir
         self.instance_name = instance_name
+        self.source_merge = source_merge
 
     # ── Construction ─────────────────────────────────────────────────────
 
@@ -217,6 +269,7 @@ class UnifiedMCPServer:
             servers=servers,
             default_source=default,
             master_dir=master_archilles_dir(),
+            source_merge=master.source_merge,
         )
 
     def preload(self) -> None:
@@ -334,6 +387,48 @@ class UnifiedMCPServer:
 
     # ── Search tools (score-merge) ───────────────────────────────────────
 
+    @staticmethod
+    def _boost(srv: CalibreMCPServer, results: list) -> list:
+        """Research boost with the keywords that apply to ``srv``'s library."""
+        from src.retriever.research_boost import (
+            apply_research_boost,
+            load_effective_research_interests,
+        )
+        kw, bf = load_effective_research_interests(srv._archilles_dir)
+        return apply_research_boost(results, kw, bf) if kw else results
+
+    def _fuse(self, query: str, per_source: list, top_k: int, boost: bool) -> list:
+        """Global fusion (``source_merge = "global"``): cosine + source rank, then boost, then cut."""
+        live = [self.servers[n] for n, rs in per_source if rs]
+        if not live:
+            return []
+        try:
+            qv = live[0].service.embed_query(query)
+            for name, results in per_source:
+                if results:
+                    attach_cosines(self.servers[name], results, qv)
+        except Exception:
+            # Without cosines the fusion degrades to the source ranks alone,
+            # which is the interleave -- never worse than today.
+            logger.exception("global fusion: cosine lookup failed")
+        for _n, results in per_source:
+            for r in results:
+                # A cross-encoder score on only some hits is not comparable to
+                # the rest; keep it, but out of the boost's way.
+                if r.get("rerank_score") is not None:
+                    r["source_rerank_score"] = r.pop("rerank_score")
+        merged = fuse_globally(per_source)
+        if boost:
+            for name, srv in self.servers.items():
+                own = [r for r in merged if r.get("source") == name]
+                if own and srv._archilles_dir:
+                    self._boost(srv, own)          # multiplies ``score`` in place
+            merged.sort(key=lambda r: r["score"], reverse=True)
+        merged = merged[:top_k]
+        for i, r in enumerate(merged, 1):
+            r["rank"] = i
+        return merged
+
     def search_books_with_citations_tool(
         self,
         query: str,
@@ -380,14 +475,10 @@ class UnifiedMCPServer:
                     tag_filter=tags,
                     max_per_book=max_per_book,
                 )
-                if boost_research_interests and srv._archilles_dir:
-                    from src.retriever.research_boost import (
-                        apply_research_boost,
-                        load_effective_research_interests,
-                    )
-                    kw, bf = load_effective_research_interests(srv._archilles_dir)
-                    if kw:
-                        results = apply_research_boost(results, kw, bf)
+                # In global fusion the boost runs after fusion, on the fused
+                # score; boosting here would be undone by the merge.
+                if boost_research_interests and srv._archilles_dir and not fuse:
+                    results = self._boost(srv, results)
                 for r in results:
                     r["source"] = name
                 return name, results
@@ -395,15 +486,21 @@ class UnifiedMCPServer:
                 logger.exception("search failed in source %r", name)
                 return name, []
 
+        fuse = self.source_merge == "global"
         with ThreadPoolExecutor(max_workers=len(self.servers)) as ex:
             per_source = list(ex.map(_search_one, self.servers.items()))
 
         per_source_counts: dict[str, int] = {
             name: len(results) for name, results in per_source
         }
-        # Finding 5.4: rank-based merge — raw RRF scores from separate
-        # LanceDB instances are not comparable across sources.
-        merged = merge_source_results(per_source, top_k)
+        all_reranked = all(r.get("rerank_score") is not None
+                           for _n, rs in per_source for r in rs)
+        if fuse and not all_reranked:
+            merged = self._fuse(query, per_source, top_k, boost_research_interests)
+        else:
+            # Finding 5.4: rank-based merge — raw RRF scores from separate
+            # LanceDB instances are not comparable across sources.
+            merged = merge_source_results(per_source, top_k)
 
         if not merged:
             return {

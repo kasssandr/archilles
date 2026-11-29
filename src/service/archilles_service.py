@@ -410,6 +410,36 @@ class ArchillesService:
             return None
         return self._rag.store.get_by_id(chunk_id)
 
+    # ── Cross-source comparison ─────────────────────────────────
+
+    def embed_query(self, query: str):
+        """The query vector, from the same shared model the search encodes with."""
+        if not self._ensure_initialized():
+            return None
+        return self._rag.embedding_model.encode(query, convert_to_numpy=True)
+
+    def cosines(self, query_vector, chunk_ids: list[str]) -> dict[str, float]:
+        """Cosine between ``query_vector`` and the stored vector of each chunk id.
+
+        Comparable across sources embedded with the same model -- unlike the
+        hybrid (RRF) scores, which only order hits within one index.
+        """
+        import numpy as np
+
+        ids = [i for i in chunk_ids if i]
+        if not ids or not self._ensure_initialized():
+            return {}
+        quoted = ", ".join("'" + str(i).replace("'", "''") + "'" for i in ids)
+        rows = (self._rag.store.table.search().where(f"id IN ({quoted})")
+                .select(["id", "vector"]).limit(len(ids)).to_list())
+        q = np.asarray(query_vector, dtype=np.float32)
+        q = q / (np.linalg.norm(q) or 1.0)
+        out = {}
+        for row in rows:
+            v = np.asarray(row["vector"], dtype=np.float32)
+            out[row["id"]] = float(q @ (v / (np.linalg.norm(v) or 1.0)))
+        return out
+
     # ── Citations ───────────────────────────────────────────────
 
     def verify_citation(
