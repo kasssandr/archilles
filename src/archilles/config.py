@@ -106,6 +106,7 @@ _LIBRARY_CONFIG_ELSEWHERE: dict[str, str] = {
     "transport": "the master config",
     "preload_models": "the master config",
     "query_log": "the master config",
+    "source_merge": "the master config",
 }
 
 # Files already reported, so a warning appears once per run rather than once
@@ -488,6 +489,16 @@ class MasterConfig:
     # returned) to ``query_log.jsonl`` beside this file. Off by default: the
     # owner's questions are recorded only where the owner asked for it.
     query_log: bool = False
+    # How the unified search merges the per-source lists when no
+    # cross-encoder scores are available: ``interleave`` takes rank 1 of every
+    # source before any rank 2 (raw RRF scores of separate indices are not
+    # comparable); ``global`` fuses by the query's cosine to each hit, which
+    # *is* comparable across sources sharing one embedding model, together
+    # with the hit's rank in its own source (see unified_server.fuse_globally).
+    source_merge: str = "interleave"
+
+
+SOURCE_MERGE_MODES = ("interleave", "global")
 
 
 def master_config_path() -> Path:
@@ -610,7 +621,18 @@ def load_master_config(path: Path | None = None) -> MasterConfig | None:
         version=int(raw.get("version", CURRENT_CONFIG_VERSION)),
         preload_models=bool(raw.get("preload_models", True)),
         query_log=bool(raw.get("query_log", False)),
+        source_merge=_source_merge(raw.get("source_merge"), cfg_path),
     )
+
+
+def _source_merge(value, cfg_path) -> str:
+    if value is None:
+        return "interleave"
+    if value not in SOURCE_MERGE_MODES:
+        raise ValueError(
+            f"source_merge {value!r} is not one of {SOURCE_MERGE_MODES} (in {cfg_path})"
+        )
+    return value
 
 
 def get_linked_attachment_base(library_path: Path) -> Path | None:
