@@ -23,6 +23,21 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+# IVF-PQ ranks candidates by compressed vectors (32 sub-vectors of 1024
+# dimensions) and searches only some partitions. With LanceDB's defaults it
+# returned roughly a third (semantic) to three fifths (hybrid) of the exact
+# best ten, measured against bypass_vector_index on a small probe index and
+# on a large library index. Two settings recover it:
+# - refine_factor: fetch this many times the limit as candidates and re-rank
+#   them by their full vectors. Alone it plateaus near 90 %: what is missing
+#   then was never a candidate.
+# - nprobes: partitions searched (of up to 256). More partitions only help
+#   once refine fixes the order; together 92-99 % of the exact best ten.
+# Cost on the large index: hybrid search unchanged (full-text dominates),
+# semantic search about 50 ms more.
+VECTOR_REFINE_FACTOR = 20
+VECTOR_NPROBES = 80
+
 
 def _sql_quote(value: str) -> str:
     """Escape a string for use inside a single-quoted LanceDB SQL literal.
@@ -564,7 +579,9 @@ class LanceDBStore:
             # scores, handling the scale mismatch between cosine (0-1) and BM25.
             search = self.table.search(query_type="hybrid") \
                 .vector(query_vector.tolist()) \
-                .text(query_text)
+                .text(query_text) \
+                .refine_factor(VECTOR_REFINE_FACTOR) \
+                .nprobes(VECTOR_NPROBES)
 
             if RRFReranker is not None:
                 search = search.rerank(reranker=RRFReranker())
@@ -629,7 +646,9 @@ class LanceDBStore:
             source_id=source_id,
         )
 
-        search = self.table.search(query_vector.tolist())
+        search = self.table.search(query_vector.tolist()) \
+            .refine_factor(VECTOR_REFINE_FACTOR) \
+            .nprobes(VECTOR_NPROBES)
 
         if filters:
             search = search.where(filters)
