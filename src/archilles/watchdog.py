@@ -600,6 +600,42 @@ def _resolve_file_path_safely(
     return file_path
 
 
+def _note_held_by_tag(results: dict, archilles_dir: Path, calibre_id: int,
+                      meta: dict, tags: list[str], rule: str) -> None:
+    """Record a book with a Scriptor bundle that a tag keeps out of the full text.
+
+    The tag is obeyed: an excluded book is skipped, a metadata-only one keeps
+    its stub. But a bundle is work someone put into the book's text, and a tag
+    that keeps that text out of the index is as likely a slip as an intention.
+    Skipping it silently leaves no way to tell the two apart, so the book is
+    named in the run's output and log -- one line each, they are few.
+    """
+    if bundle_written(archilles_dir, calibre_id) is None:
+        return
+    entry = {
+        'calibre_id': calibre_id,
+        'title': meta.get('title', ''),
+        'tags': tags,
+        'rule': rule,
+    }
+    results.setdefault('held_by_tag', []).append(entry)
+    logger.warning(
+        "Bundle held back by tag: %s (%s) -- %s %s",
+        calibre_id, entry['title'] or "?", rule, ", ".join(tags),
+    )
+
+
+def summarise_held_by_tag(entries: list[dict]) -> str:
+    """One line per book whose bundle a tag keeps out; empty without any."""
+    if not entries:
+        return ""
+    lines = [f"⚠️  {len(entries)} book(s) with a Scriptor bundle held back by a tag:"]
+    for e in entries:
+        lines.append(f"     {e['calibre_id']:>6}  {e['rule']} ({', '.join(e['tags'])})"
+                     f"  {e['title'][:70]}")
+    return "\n".join(lines)
+
+
 def summarise_unindexable(entries: list[dict]) -> str:
     """One line per *reason*, not per item.
 
@@ -850,6 +886,7 @@ class WatchdogScanner:
             'fulltext_pending':     [],  # phase1-stub books that need full content indexing
             'bundle_newer':         [],  # indexed books whose Scriptor bundle is newer than their text
             'metadata_only':        [],  # books held at their stub by a metadata-only tag
+            'held_by_tag':          [],  # books with a bundle that a tag keeps out (reported)
             'metadata_changed':    [],
             'annotations_changed': [],
             'unchanged':           [],
@@ -908,9 +945,10 @@ class WatchdogScanner:
 
         for cid, meta in calibre_books.items():
             # Skip books carrying excluded tags (see config.get_excluded_tags)
-            if self.excluded_tags_lower and any(
-                t.lower() in self.excluded_tags_lower for t in meta.get('tags', [])
-            ):
+            excluded_by = [t for t in meta.get('tags', [])
+                           if t.lower() in self.excluded_tags_lower]
+            if excluded_by:
+                _note_held_by_tag(results, self.archilles_dir, cid, meta, excluded_by, 'excluded')
                 continue
 
             book_path = Path(meta['path'])
@@ -925,6 +963,10 @@ class WatchdogScanner:
             )
             if metadata_only:
                 results['metadata_only'].append(cid)
+                _note_held_by_tag(
+                    results, self.archilles_dir, cid, meta,
+                    [t for t in meta.get('tags', []) if t.lower() in self.metadata_only_tags_lower],
+                    'metadata-only')
 
             if cid not in indexed_hashes:
                 entry = {
@@ -1254,6 +1296,9 @@ class WatchdogScanner:
         unindexable = summarise_unindexable(results.get('skipped_no_file', []))
         if unindexable:
             print("\n" + unindexable)
+        held = summarise_held_by_tag(results.get('held_by_tag', []))
+        if held:
+            print("\n" + held)
 
         if not dry_run:
             # Persist the annotation cache and write the log even on graceful
@@ -1462,6 +1507,9 @@ class WatchdogScanner:
             f"  fulltext_pending: {len(results.get('fulltext_pending', []))}",
             f"  bundle_newer: {len(results.get('bundle_newer', []))}",
             f"  metadata_only: {len(results.get('metadata_only', []))}",
+            f"  held_by_tag: {len(results.get('held_by_tag', []))}"
+            + (f" {[e['calibre_id'] for e in results['held_by_tag']]}"
+               if results.get('held_by_tag') else ""),
             f"  metadata_changed: {n_meta}"
             + (f" {results['metadata_changed']}" if n_meta else ""),
             f"  annotations_changed: {n_anno}"
