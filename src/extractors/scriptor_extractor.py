@@ -225,6 +225,8 @@ class ScriptorExtractor(BaseExtractor):
             starts = [u.start for u in units]
             for start, end in self._spans(full_text, units):
                 page = comp.page_at(start)
+                last = comp.page_at(max(start, end - 1))
+                ends_elsewhere = (last.pos, last.label) != (page.pos, page.label)
                 # The chunk is addressed by its first character: its page, and
                 # the heading it stands under (under the chapter cut a chunk
                 # may open in any section of its chapter).
@@ -234,6 +236,8 @@ class ScriptorExtractor(BaseExtractor):
                     format='scriptor',
                     page=page.pos,
                     page_label=page.label,
+                    page_end=last.pos if ends_elsewhere else None,
+                    page_label_end=(last.label or None) if ends_elsewhere else None,
                     label_source=page.source,
                     chapter=here.chapter,
                     section=here.section,

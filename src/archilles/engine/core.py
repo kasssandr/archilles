@@ -159,6 +159,9 @@ class ArchillesRAG:
         """
         page_label = metadata.get('page_label')
         if page_label:
+            end = metadata.get('page_label_end')
+            if end and end != page_label:
+                page_label = f"{page_label}–{end}"
             source = metadata.get('label_source') or ''
             if source and source not in ArchillesRAG._CITABLE_LABEL_SOURCES:
                 return page_label, False, "page label inferred, not printed — verify against the volume"
@@ -177,6 +180,7 @@ class ArchillesRAG:
         ('language', 'language'),
         ('region', 'region'), ('label_source', 'label_source'),
         ('producer_version', 'producer_version'),
+        ('page_label_end', 'page_label_end'), ('page_end', 'page_number_end'),
     ]
 
     def __init__(

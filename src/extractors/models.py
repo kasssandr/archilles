@@ -19,6 +19,10 @@ class ChunkMetadata:
     # Position in document
     page: Optional[int] = None
     page_label: Optional[str] = None
+    # Where the chunk ends, when that is another page (Scriptor only, P-B3):
+    # a passage over a page turn is cited "87–88", not "87".
+    page_end: Optional[int] = None
+    page_label_end: Optional[str] = None
     chapter: Optional[str] = None
     section: Optional[str] = None
     section_title: Optional[str] = None
