@@ -34,7 +34,8 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 # The book files of a Calibre folder, in preference order -- shared with batch_index.
-from src.archilles.book_files import bundle_master, discover_formats  # noqa: E402
+from src.archilles.book_files import bundle_dir, bundle_master, discover_formats  # noqa: E402
+from src.archilles.pdf_layer import LayerCache  # noqa: E402
 
 # Tags that exclude a book from indexing. The canonical list lives in
 # ``src.archilles.config`` so every consumer (watchdog, batch_index, MCP
@@ -294,6 +295,17 @@ LANE_QUOTA = 10
 # backlog of older ones drains a few a day instead of holding one run for hours.
 BUNDLES_PER_RUN = 10
 
+# Bundle first (2.12.2026): a PDF whose text is set -- not a scan, see
+# ``pdf_layer`` -- gets a Scriptor bundle before its full text is indexed, and
+# the index reads the bundle. Books already indexed the conventional way are
+# bundled in a lane of their own, most important first, and *not* re-embedded:
+# the full re-embedding comes later in one run, and until then a re-embed now
+# would be thrown away. Such a bundle carries DEFERRED_MARKER, which keeps it out
+# of the bundles-newer-than-index lane. A release (``release.json``) overrides it.
+BACKLOG_BUNDLES_PER_RUN = 30
+DEFERRED_MARKER = "index_deferred.json"
+RELEASE_MARKER = "release.json"
+
 
 def bundle_written(archilles_dir: Path, calibre_id: int) -> float | None:
     """When the book's bundle was last written (master or page sidecar), or None."""
@@ -325,7 +337,74 @@ def bundle_newer_than_index(archilles_dir: Path, calibre_id: int,
     except ValueError:
         return False
     written = bundle_written(archilles_dir, calibre_id)
-    return written is not None and written > indexed
+    if written is None or written <= indexed:
+        return False
+    folder = bundle_dir(archilles_dir, str(calibre_id))
+    return not ((folder / DEFERRED_MARKER).is_file()
+                and not (folder / RELEASE_MARKER).is_file())
+
+
+def _scriptor_state(archilles_dir: Path) -> dict[str, dict]:
+    try:
+        return json.loads((Path(archilles_dir) / "scriptor" / "state.json")
+                          .read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _pdf_path(formats: list[dict]) -> str | None:
+    for fmt in formats or []:
+        if str(fmt.get("format", "")).upper() == "PDF":
+            return fmt["path"]
+    return None
+
+
+def prepare_bundles(library_path: Path, archilles_dir: Path, ids: list[int],
+                    *, deferred: bool) -> dict[int, bool]:
+    """Bundle these books with ``scriptor_prepare --no-index``; True where admitted.
+
+    A separate process, so Scriptor's memory and any crash stay out of the scan.
+    The routine already holds the lock, hence ``--no-lock``. A book the bundle
+    check refuses is recorded in the prepare state and keeps the conventional path.
+    """
+    import os
+    import subprocess
+    import sys
+    if not ids:
+        return {}
+    repo = Path(__file__).resolve().parents[2]
+    env = dict(os.environ, ARCHILLES_LIBRARY_PATH=str(library_path))
+    subprocess.run(
+        [sys.executable, str(repo / "scripts" / "scriptor_prepare.py"),
+         "--ids", ",".join(str(i) for i in ids), "--no-index", "--no-lock"],
+        cwd=str(repo), env=env, check=False,
+    )
+    state = _scriptor_state(archilles_dir)
+    out: dict[int, bool] = {}
+    for cid in ids:
+        admitted = (bool((state.get(str(cid)) or {}).get("admitted"))
+                    and bundle_master(archilles_dir, str(cid)) is not None)
+        out[cid] = admitted
+        if admitted and deferred:
+            (bundle_dir(archilles_dir, str(cid)) / DEFERRED_MARKER).write_text(
+                json.dumps({"since": datetime.now().isoformat(timespec="seconds"),
+                            "why": "bundled from the backlog; indexed with the full re-embedding"}),
+                encoding="utf-8")
+    return out
+
+
+def _bundle_wanted(archilles_dir: Path, layers: LayerCache, cid: int,
+                   formats: list[dict], state: dict, results: dict) -> bool:
+    """A PDF with set text, no bundle yet, and not refused by an earlier check."""
+    pdf = _pdf_path(formats)
+    if not pdf or bundle_written(archilles_dir, cid) is not None:
+        return False
+    if (state.get(str(cid)) or {}).get("admitted") is False:
+        return False
+    cls = layers.get(str(cid), Path(pdf))
+    counts = results['layer_classes']
+    counts[cls] = counts.get(cls, 0) + 1
+    return cls == "text"
 
 
 def _order_calibre_queue(
@@ -850,6 +929,8 @@ class WatchdogScanner:
         first_titles: list[str] | None = None,
         rating_filter: int | None = None,
         allow_large_orphan_cleanup: bool = False,
+        bundle_first: bool = False,
+        bundle_backlog: int = 0,
     ) -> dict[str, Any]:
         """
         Run a full scan and return a results dict.
@@ -873,6 +954,13 @@ class WatchdogScanner:
         rating_filter          Restrict the fulltext-pending backlog (Phase 4) to books
                                with exactly this star rating. 0 = unrated, 1–5 = N stars.
                                None = no restriction. Has no effect on other phases.
+        bundle_first           Before the fulltext backlog indexes a PDF with set text
+                               (pdf_layer class "text") and no bundle, bundle it; the
+                               index then reads the bundle. Refused bundles keep the
+                               conventional path.
+        bundle_backlog         Bundle up to N books that are indexed the conventional
+                               way, PDF with set text, no bundle -- in priority order,
+                               without re-indexing them (DEFERRED_MARKER).
         allow_large_orphan_cleanup
                                Authorise an orphan deletion above the safety bound
                                (review 1.1). For deliberate bulk deletions only.
@@ -901,6 +989,11 @@ class WatchdogScanner:
             'orphans_found':       [],   # book_ids indexed but gone from the library
             'orphans_removed':     0,
             'skipped_no_file':     [],   # queued, reached, not indexable (1.15)
+            'bundle_candidates':   [],   # indexed, has content, no bundle (backlog lane)
+            'bundled_first':       0,    # bundles built before fulltext indexing
+            'bundled_backlog':     0,    # backlog bundles built, index deferred
+            'bundle_refused':      [],   # bundle check refused -> conventional path
+            'layer_classes':       {},   # pdf_layer class counts of the books probed
             'scanned':             0,
             'interrupted':         False,
         }
@@ -1018,6 +1111,13 @@ class WatchdogScanner:
                 })
             elif not meta_changed and not annot_changed:
                 results['unchanged'].append(cid)
+            if (bundle_backlog and not metadata_only and cid not in phase1_only_ids
+                    and bundle_written(self.archilles_dir, cid) is None):
+                results['bundle_candidates'].append({
+                    'calibre_id': cid,
+                    'title':      meta['title'],
+                    'book_id':    str(cid),
+                })
 
         # ── Orphan cleanup: indexed books deleted from Calibre ────────
         # Guard: an empty library snapshot would make every indexed book
@@ -1254,6 +1354,28 @@ class WatchdogScanner:
                 pending = pending[:max_new]
             if already_done:
                 print(f"  (Resuming fulltext: {already_done} already done, {len(pending)} pending)")
+            if bundle_first and pending and not self._shutdown_requested:
+                layers = LayerCache(self.archilles_dir / "scriptor" / "pdf_layer.json")
+                state = _scriptor_state(self.archilles_dir)
+                wanted = []
+                for e in pending:
+                    cid = e['calibre_id']
+                    meta = calibre_books.get(cid)
+                    if not meta:
+                        continue
+                    fmts = (formats_by_cid[cid] if cid in formats_by_cid
+                            else discover_formats(Path(meta['path'])))
+                    if _bundle_wanted(self.archilles_dir, layers, cid, fmts, state, results):
+                        wanted.append(cid)
+                layers.save()
+                if wanted:
+                    print(f"\n📦 Bundle first: {len(wanted)} PDF(s) with set text")
+                    for cid, ok in prepare_bundles(self.library_path, self.archilles_dir,
+                                                   wanted, deferred=False).items():
+                        if ok:
+                            results['bundled_first'] += 1
+                        else:
+                            results['bundle_refused'].append(cid)
             for j, entry in enumerate(pending, 1):
                 if self._shutdown_requested:
                     print(
@@ -1285,6 +1407,34 @@ class WatchdogScanner:
             if not self._shutdown_requested:
                 cp_fulltext.delete()
             results['fulltext_indexed_time'] = round(time.time() - ft0, 1)
+
+        # ── Phase 5: bundle the conventionally indexed backlog ─────────
+        # Bundles only; the index follows with the full re-embedding.
+        if (bundle_backlog and results['bundle_candidates'] and not dry_run
+                and not self._shutdown_requested):
+            layers = LayerCache(self.archilles_dir / "scriptor" / "pdf_layer.json")
+            state = _scriptor_state(self.archilles_dir)
+            ordered = _order_calibre_queue(
+                results['bundle_candidates'], calibre_books,
+                first_authors or [], first_tags or [], first_titles or [],
+            )
+            wanted = []
+            for e in ordered:
+                if len(wanted) >= bundle_backlog or self._shutdown_requested:
+                    break
+                cid = e['calibre_id']
+                fmts = formats_by_cid.get(cid) or []
+                if _bundle_wanted(self.archilles_dir, layers, cid, fmts, state, results):
+                    wanted.append(cid)
+            layers.save()
+            if wanted:
+                print(f"\n📦 Backlog: bundling {len(wanted)} indexed PDF(s), index deferred")
+                for cid, ok in prepare_bundles(self.library_path, self.archilles_dir,
+                                               wanted, deferred=True).items():
+                    if ok:
+                        results['bundled_backlog'] += 1
+                    else:
+                        results['bundle_refused'].append(cid)
 
         _refresh_search_indexes(self._rag, results, dry_run)
 
@@ -1510,6 +1660,11 @@ class WatchdogScanner:
             f"  held_by_tag: {len(results.get('held_by_tag', []))}"
             + (f" {[e['calibre_id'] for e in results['held_by_tag']]}"
                if results.get('held_by_tag') else ""),
+            f"  bundled_first: {results.get('bundled_first', 0)}",
+            f"  bundled_backlog: {results.get('bundled_backlog', 0)}",
+            f"  bundle_refused: {len(results.get('bundle_refused', []))}"
+            + (f" {results['bundle_refused']}" if results.get('bundle_refused') else ""),
+            f"  layer_classes: {results.get('layer_classes', {})}",
             f"  metadata_changed: {n_meta}"
             + (f" {results['metadata_changed']}" if n_meta else ""),
             f"  annotations_changed: {n_anno}"

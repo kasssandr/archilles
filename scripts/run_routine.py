@@ -111,6 +111,9 @@ def _build_command(
                 # pending pool every day: freshly added (and 5★/4★) titles bubble
                 # to the front instead of waiting behind a multi-day marathon scan.
                 cmd += ["--index-fulltext-pending"]
+                # Bundle first (2.12.2026): set-text PDFs get a Scriptor bundle
+                # before indexing; the indexed backlog is bundled, not re-embedded.
+                cmd += ["--bundle-first", "--bundle-backlog", "30"]
                 if max_new is not None:
                     cmd += ["--max-new", str(max_new)]
                 if rating is not None:
@@ -215,6 +218,9 @@ def _parse_stats(stdout: str, adapter: str) -> dict:
                 "orphans_removed": data.get("orphans_removed", 0),
                 "skipped_no_file": len(data.get("skipped_no_file", [])),
                 "held_by_tag": [e.get("calibre_id") for e in data.get("held_by_tag", [])],
+                "bundled_first": data.get("bundled_first", 0),
+                "bundled_backlog": data.get("bundled_backlog", 0),
+                "bundle_refused": data.get("bundle_refused", []),
                 "errors": len(data.get("errors", [])),
             }
         except Exception:
@@ -514,6 +520,11 @@ def main() -> int:
                 parts.append(f"Orphans removed: {stats['orphans_removed']}")
             if stats.get('skipped_no_file'):
                 parts.append(f"Not indexable: {stats['skipped_no_file']}")
+            if stats.get('bundled_first') or stats.get('bundled_backlog'):
+                parts.append(f"Bundled: {stats.get('bundled_first', 0)} before indexing, "
+                             f"{stats.get('bundled_backlog', 0)} from the backlog")
+            if stats.get('bundle_refused'):
+                parts.append(f"Bundles refused: {stats['bundle_refused']}")
             if stats.get('held_by_tag'):
                 parts.append(f"Bundles held back by tag: {stats['held_by_tag']}")
             parts.append(f"Errors: {stats.get('errors', 0)}")
