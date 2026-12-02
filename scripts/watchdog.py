@@ -259,6 +259,16 @@ def main() -> None:
              'Use e.g. --max-new 20 in daily routines to drain the backlog gradually.'
     )
     parser.add_argument(
+        '--bundle-first', action='store_true',
+        help='Calibre: bundle a PDF with set text (Scriptor) before its full text is '
+             'indexed; the index reads the bundle.'
+    )
+    parser.add_argument(
+        '--bundle-backlog', type=int, default=0, metavar='N',
+        help='Calibre: bundle up to N conventionally indexed PDFs with set text, '
+             'most important first, without re-indexing them.'
+    )
+    parser.add_argument(
         '--allow-large-orphan-cleanup', action='store_true',
         help='Authorise an orphan deletion above the safety bound (>2%% of the index '
              'AND >25 books). For a deliberate bulk deletion; never use it in a '
@@ -326,6 +336,8 @@ def main() -> None:
         scan_kwargs['first_authors'] = args.first_authors
         scan_kwargs['first_tags'] = args.first_tags
         scan_kwargs['first_titles'] = args.first_titles
+        scan_kwargs['bundle_first'] = args.bundle_first
+        scan_kwargs['bundle_backlog'] = args.bundle_backlog
     elif scanner_type == "zotero":
         scan_kwargs['max_new'] = args.max_new
         scan_kwargs['first_authors'] = args.first_authors
