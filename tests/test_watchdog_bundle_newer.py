@@ -80,3 +80,17 @@ def test_the_store_reports_when_the_text_was_last_indexed(tmp_path):
     store.add_chunks(chunks, emb / np.linalg.norm(emb, axis=1, keepdims=True))
 
     assert store.get_hashes_for_indexed_books()[42]["content_indexed_at"] == "2026-11-21T09:30:00"
+
+
+def test_a_tag_that_holds_back_a_bundle_is_named(tmp_path):
+    from src.archilles.watchdog import _note_held_by_tag, summarise_held_by_tag
+
+    _bundle(tmp_path, 7, datetime.now())
+    results: dict = {}
+    _note_held_by_tag(results, tmp_path, 7, {'title': 'With bundle'}, ['metadata-only'], 'metadata-only')
+    _note_held_by_tag(results, tmp_path, 8, {'title': 'No bundle'}, ['exclude'], 'excluded')
+
+    assert [e['calibre_id'] for e in results['held_by_tag']] == [7]
+    line = summarise_held_by_tag(results['held_by_tag'])
+    assert "7" in line and "metadata-only" in line and "With bundle" in line
+    assert summarise_held_by_tag([]) == ""
