@@ -43,7 +43,9 @@ class IndexRecipe:
         section_cut: Where a chunk of a Scriptor bundle must end: ``"heading"``
             at every heading, ``"chapter"`` only on the chapter level and
             above (P-M1, Tor 3). Identity layer for the same reason as
-            ``context_head``: it changes what the chunks are.
+            ``context_head``: it changes what the chunks are. ``"chapter"``
+            since P-M1 found no gain in cutting at every heading; the
+            sparser cut stays.
     """
 
     embedding_model: str = "BAAI/bge-m3"
@@ -53,7 +55,7 @@ class IndexRecipe:
     child_overlap: int = 64
     parent_size: int = 2048
     context_head: bool = False
-    section_cut: str = "heading"
+    section_cut: str = "chapter"
 
     def __post_init__(self) -> None:
         if self.section_cut not in SECTION_CUTS:

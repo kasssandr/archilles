@@ -281,7 +281,7 @@ def test_an_unknown_section_cut_is_refused():
 
 def test_the_recipe_carries_the_section_cut():
     from src.archilles.recipe import IndexRecipe, default_recipe
-    assert default_recipe().section_cut == "heading"
+    assert default_recipe().section_cut == "chapter"
     with pytest.raises(ValueError, match="section_cut"):
         IndexRecipe(section_cut="paragraph")
 
