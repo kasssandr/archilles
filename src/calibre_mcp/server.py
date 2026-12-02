@@ -42,8 +42,13 @@ def citation_page(metadata: dict[str, Any]) -> dict[str, Any]:
     A search row carries ``page_label`` and ``page_number``; the ``page`` key
     read here before is on no row, so every client was told None.
     """
+    page = metadata.get('page_label') or metadata.get('page_number') or None
+    end = metadata.get('page_label_end')
+    if page and end and str(end) != str(page):
+        # A passage over a page turn (P-B3); the witness is the first page's.
+        page = f"{page}–{end}"
     return {
-        'page': metadata.get('page_label') or metadata.get('page_number') or None,
+        'page': page,
         'label_source': metadata.get('label_source') or None,
     }
 

@@ -82,6 +82,10 @@ class LanceDBStore:
         "chunk_type": str,    # See ChunkType constants
         "page_number": int,   # Physical PDF page (for navigation)
         "page_label": str,    # Printed page label (for citations, e.g. "xiv", "62")
+        # The page the chunk ends on, where that is another one (Scriptor
+        # bundles); '' / 0 for a chunk on one page and for every other source.
+        "page_label_end": str,
+        "page_number_end": int,
         "chapter": str,
 
         # Section metadata (EPUB)
@@ -161,6 +165,8 @@ class LanceDBStore:
         "region": "''",
         "label_source": "''",
         "producer_version": "''",
+        "page_label_end": "''",
+        "page_number_end": "0",
     }
 
     def _ensure_table(self):
@@ -377,6 +383,8 @@ class LanceDBStore:
 
                 # Printed page label (for citations)
                 "page_label": chunk.get("page_label") or "",
+                "page_label_end": chunk.get("page_label_end") or "",
+                "page_number_end": chunk.get("page_end") or chunk.get("page_number_end") or 0,
 
                 # Annotation metadata
                 "annotation_type": chunk.get("annotation_type") or "",
@@ -509,6 +517,8 @@ class LanceDBStore:
                     "region": meta.get("region", ""),
                     "label_source": meta.get("label_source", ""),
                     "producer_version": meta.get("producer_version", ""),
+                    "page_label_end": meta.get("page_label_end") or "",
+                    "page_number_end": meta.get("page_end") or 0,
 
                     # Technical metadata
                     "source_file": doc.file_path,
