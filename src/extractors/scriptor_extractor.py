@@ -418,6 +418,10 @@ class _Outline:
         self._depths = bundle.heading_depths()
         self._starts = [h.start for h in self._heads]
         self._declared = bundle.chapter_level
+        # Whether each heading's evidence may open a chapter; None where the
+        # sidecar lists none (an older bundle): then every heading may.
+        weigh = getattr(bundle, "heading_bears_chapter", None)
+        self._bears = weigh() if weigh else None
         self._next = 0
         self._used: list[int] = []
         self._index: dict[int, int] = {}
@@ -454,11 +458,19 @@ class _Outline:
         node = self._index[heading]
         f = self.tree.fields_of(node, self.level)
         chapter = _plain(f.chapter) or None
+        section_title = f.section_title
         if chapter is not None and self._foreign(self._on_level(node), node):
             chapter = None
+        elif chapter is not None and self._bears is not None:
+            opener = self._on_level(node)
+            held = self._holder(opener, node)
+            if held != opener:
+                chapter = _plain(self.tree.nodes[held].text) or None if held is not None else None
+                if opener == node:
+                    section_title = self.tree.nodes[node].text
         # The tree reads the master's '#' lines as written; the index reads
         # titles as the text has them, escapes resolved (spec §4.5).
-        return chapter, _plain(f.section_title) or None, f.section or None
+        return chapter, _plain(section_title) or None, f.section or None
 
     def chapter_node(self, heading: int | None) -> int | None:
         """The tree node that opens the chapter the bundle's ``heading`` lies
@@ -470,9 +482,26 @@ class _Outline:
         node = self._index[heading]
         found = self._on_level(node)
         if not self._foreign(found, node):
+            if self._bears is not None:
+                held = self._holder(found, node)
+                return held if held is not None else found
             return found
         chain = [node] + self.tree.ancestors(node)
         return [j for j in chain if not self._foreign(j, node)][-1]
+
+    def _holder(self, opener: int, node: int) -> int | None:
+        """The chapter ``opener`` stands for once the evidence is weighed: itself
+        where it bears a chapter, else the nearest bearing chapter heading before
+        it in the same region run -- a line set like a heading without the
+        volume's division behind it does not end the chapter it stands in.
+        None where no such heading precedes it."""
+        if self._bears[self._used[opener]]:
+            return opener
+        for j in range(opener - 1, -1, -1):
+            if (self.tree.nodes[j].depth <= self.level and self._bears[self._used[j]]
+                    and not self._foreign(j, node)):
+                return j
+        return None
 
     def _on_level(self, node: int) -> int:
         chain = [node] + self.tree.ancestors(node)
