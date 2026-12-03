@@ -292,12 +292,13 @@ class LanceDBStore:
         every query, so paths that add data without refreshing indexes
         degrade search from milliseconds to minutes as the backlog grows.
 
-        Merging rewrites the vector index in full, and LanceDB keeps the
+        Merging rewrites the indexes in full, and LanceDB keeps the
         superseded copy until an explicit cleanup drops it. Callers run this
         after every routine, so without ``cleanup_older_than`` the daily
-        rewrites accumulate (a 1.5M-chunk IVF-PQ index is ~16 GB per copy).
-        Versions younger than ``retain_days`` survive so that a concurrent
-        reader holding an older manifest is not pulled out from under.
+        rewrites accumulate (the positional full-text index of a
+        multi-million-chunk table is some 15 GB per copy). Versions younger
+        than ``retain_days`` survive so that a concurrent reader holding an
+        older manifest is not pulled out from under.
 
         Two days, not seven: the retention window costs one index copy per
         routine run, and at this corpus size the seven-day window kept the
@@ -316,8 +317,35 @@ class LanceDBStore:
             logger.warning(f"Index optimize failed: {e}")
             return False
 
+    def cleanup_old_versions(self, retain_days: int = 2) -> bool:
+        """Drop table versions older than ``retain_days`` and the files only they use.
+
+        Same retention as :meth:`optimize_indexes`, without its merge and
+        compaction work, for paths that rewrite an index outright. Goes
+        through the Lance dataset: LanceDB deprecated its own wrapper in
+        favour of ``optimize``, which would do that extra work.
+
+        Returns True on success.
+        """
+        if self.table is None:
+            return False
+        try:
+            stats = self.table.to_lance().cleanup_old_versions(
+                older_than=timedelta(days=retain_days))
+            logger.info(f"Removed {stats.old_versions} old versions "
+                        f"({stats.bytes_removed / 1e9:.1f} GB)")
+            return True
+        except Exception as e:
+            logger.warning(f"Version cleanup failed: {e}")
+            return False
+
     def create_fts_index(self):
-        """Create full-text search index on text column."""
+        """Create full-text search index on text column.
+
+        ``replace=True`` writes a complete new index and leaves the previous
+        one behind for older versions, so every rebuild is followed by a
+        cleanup; without it, repeated rebuilds pile up full copies.
+        """
         if self.table is None:
             logger.warning("No table exists, skipping FTS index creation")
             return
@@ -328,6 +356,8 @@ class LanceDBStore:
             logger.info("FTS index created successfully")
         except Exception as e:
             logger.warning(f"Could not create FTS index: {e}")
+            return
+        self.cleanup_old_versions()
 
     def add_chunks(self, chunks: list[dict[str, Any]], embeddings: np.ndarray) -> int:
         """

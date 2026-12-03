@@ -114,3 +114,49 @@ class TestOptimizeIndexes:
         assert store.optimize_indexes() is True
 
         assert calls == [{"cleanup_older_than": timedelta(days=2)}]
+
+
+class TestFtsRebuildCleanup:
+    def test_rebuild_drops_superseded_versions(self, store):
+        # create_fts_index(replace=True) writes a complete new index; the old
+        # copy stays for older versions until a cleanup. Indexing runs rebuild
+        # it each time, and without cleanup the copies piled up between
+        # routines (some 15 GB each on a large table).
+        calls = []
+        dataset = SimpleNamespace(
+            cleanup_old_versions=lambda **kw: calls.append(kw)
+            or SimpleNamespace(old_versions=0, bytes_removed=0),
+        )
+        store.table = SimpleNamespace(
+            create_fts_index=lambda *a, **kw: None, to_lance=lambda: dataset)
+
+        store.create_fts_index()
+
+        assert calls == [{"older_than": timedelta(days=2)}]
+
+    def test_failed_rebuild_skips_cleanup(self, store):
+        calls = []
+
+        def boom(*a, **kw):
+            raise RuntimeError("index build failed")
+
+        dataset = SimpleNamespace(cleanup_old_versions=lambda **kw: calls.append(kw))
+        store.table = SimpleNamespace(create_fts_index=boom, to_lance=lambda: dataset)
+
+        store.create_fts_index()
+
+        assert calls == []
+
+    def test_cleanup_removes_old_index_copy(self, store, tmp_path):
+        # Lance deletes the files and leaves the emptied directory, so count bytes.
+        def index_bytes():
+            return sum(f.stat().st_size for f in (tmp_path / "test_db").glob("*.lance/_indices/*/*"))
+
+        store.add_chunks(_make_chunks(300), _random_embeddings(300))
+        store.create_fts_index()
+        store.table.create_fts_index("text", replace=True, with_position=True)
+        before = index_bytes()
+
+        assert store.cleanup_old_versions(retain_days=0) is True
+
+        assert index_bytes() < before
