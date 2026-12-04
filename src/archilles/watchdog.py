@@ -295,6 +295,10 @@ LANE_QUOTA = 10
 # backlog of older ones drains a few a day instead of holding one run for hours.
 BUNDLES_PER_RUN = 10
 
+# Bundle first: how many books of the fulltext backlog are bundled before
+# they are indexed, portion after portion.
+BUNDLE_PORTION = 10
+
 # Bundle first (2.12.2026): a PDF whose text is set -- not a scan, see
 # ``pdf_layer`` -- gets a Scriptor bundle before its full text is indexed, and
 # the index reads the bundle. Books already indexed the conventional way are
@@ -1354,11 +1358,14 @@ class WatchdogScanner:
                 pending = pending[:max_new]
             if already_done:
                 print(f"  (Resuming fulltext: {already_done} already done, {len(pending)} pending)")
-            if bundle_first and pending and not self._shutdown_requested:
-                layers = LayerCache(self.archilles_dir / "scriptor" / "pdf_layer.json")
+            layers = (LayerCache(self.archilles_dir / "scriptor" / "pdf_layer.json")
+                      if bundle_first else None)
+
+            def bundle_portion(portion: list[dict]) -> None:
+                """Bundle the set-text PDFs of this portion before it is indexed."""
                 state = _scriptor_state(self.archilles_dir)
                 wanted = []
-                for e in pending:
+                for e in portion:
                     cid = e['calibre_id']
                     meta = calibre_books.get(cid)
                     if not meta:
@@ -1369,14 +1376,24 @@ class WatchdogScanner:
                         wanted.append(cid)
                 layers.save()
                 if wanted:
-                    print(f"\n📦 Bundle first: {len(wanted)} PDF(s) with set text")
+                    print(f"\n📦 Bundle first: {len(wanted)} of the next {len(portion)} "
+                          f"book(s) are PDFs with set text")
                     for cid, ok in prepare_bundles(self.library_path, self.archilles_dir,
                                                    wanted, deferred=False).items():
                         if ok:
                             results['bundled_first'] += 1
                         else:
                             results['bundle_refused'].append(cid)
+
             for j, entry in enumerate(pending, 1):
+                # Bundling and indexing take turns, a portion at a time: the
+                # first books of the order are in the index within the hour,
+                # instead of waiting until the whole backlog is bundled
+                # (2026-12-04: one call over the whole backlog would have run for
+                # days before the first was indexed).
+                if (bundle_first and (j - 1) % BUNDLE_PORTION == 0
+                        and not self._shutdown_requested):
+                    bundle_portion(pending[j - 1:j - 1 + BUNDLE_PORTION])
                 if self._shutdown_requested:
                     print(
                         f"\n⏸️  Shutdown requested — phase 4 (fulltext) stopped after "
