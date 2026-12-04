@@ -87,6 +87,52 @@ def _bundle(tmp_path, cid, written):
     return folder
 
 
+def test_bundling_and_indexing_take_turns_a_portion_at_a_time(tmp_path, monkeypatch):
+    """2026-12-04: the whole backlog went to Scriptor in one call, and nothing
+    was indexed until every book was bundled. Now each portion is bundled,
+    then indexed, before the next is bundled."""
+    import src.archilles.watchdog as wd
+    from tests.test_metadata_only_tags import _scanner, _stub_hash
+    from tests.test_watchdog import _add_book, _create_calibre_db
+
+    _create_calibre_db(tmp_path)
+    count = wd.BUNDLE_PORTION * 2 + 3
+    for cid in range(1, count + 1):
+        _add_book(tmp_path, cid, f"Book {cid}", authors=["A"], with_file="x.epub")
+    scanner = _scanner(tmp_path, {cid: _stub_hash(tmp_path, cid)
+                                  for cid in range(1, count + 1)})
+
+    events = []
+
+    class Rag:
+        def index_book(self, path, book_id, force=False, phase=None):
+            events.append(("index", int(book_id)))
+            return {"status": "ok"}
+
+    def prepare(library_path, archilles_dir, ids, *, deferred):
+        events.append(("bundle", list(ids)))
+        return {cid: True for cid in ids}
+
+    rag = Rag()
+    scanner._load_rag = lambda: rag
+    monkeypatch.setattr(wd, "_bundle_wanted", lambda *a, **kw: True)
+    monkeypatch.setattr(wd, "prepare_bundles", prepare)
+
+    results = scanner.scan(dry_run=False, queue_new=False,
+                           index_fulltext_pending=True, bundle_first=True)
+
+    portions = [e[1] for e in events if e[0] == "bundle"]
+    assert [len(p) for p in portions] == [wd.BUNDLE_PORTION, wd.BUNDLE_PORTION, 3]
+    # Each portion is bundled right before exactly its books are indexed.
+    rest = list(events)
+    for portion in portions:
+        assert rest[0] == ("bundle", portion)
+        assert [e[1] for e in rest[1:1 + len(portion)]] == portion
+        rest = rest[1 + len(portion):]
+    assert rest == []
+    assert results['bundled_first'] == count and results['fulltext_indexed'] == count
+
+
 def test_a_deferred_bundle_stays_out_of_the_newer_lane(tmp_path):
     indexed = datetime(2026, 11, 20, 12, 0)
     folder = _bundle(tmp_path, 4711, indexed + timedelta(days=1))
