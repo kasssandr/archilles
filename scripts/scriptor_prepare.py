@@ -248,7 +248,14 @@ def prepare_volume(
                                  chunking_strategy=chunking)
         else:
             pipeline.run_all(pdf, master, pages_dir=work / "pages", chunking_strategy=chunking)
-    except BaseException as exc:                 # SystemExit included: the CLI may raise it
+    except KeyboardInterrupt:
+        # Ctrl+C stops the run; it is no verdict on the volume. Caught as a
+        # failure, it was recorded as refused and the run went on with the
+        # next volume (2026-12-04).
+        _clear_dir(work)
+        _prune(scriptor_dir / WORK_FOLDER)
+        raise
+    except (Exception, SystemExit) as exc:       # SystemExit: the CLI may raise it
         check = BundleCheck(error=f"{type(exc).__name__}: {exc}")
         print(f"         Scriptor failed: {check.error}")
         (work / "traceback.txt").write_text(traceback.format_exc(), encoding="utf-8")

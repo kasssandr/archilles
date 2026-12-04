@@ -297,6 +297,25 @@ def test_a_failed_scriptor_run_does_not_touch_the_bundle_in_place(tmp_path, monk
     assert (scriptor_dir / sp.REJECTED_FOLDER / "10593" / "traceback.txt").exists()
 
 
+def test_ctrl_c_stops_the_run_and_refuses_nothing(tmp_path, monkeypatch):
+    """2026-12-04: Ctrl+C was caught as a failure -- the volume stood as
+    refused for good and the run went on with the next one."""
+    book, _pdf_path = _book(tmp_path)
+    _wire(tmp_path, monkeypatch, [book], [])
+
+    def interrupted(*a, **kw):
+        raise KeyboardInterrupt
+
+    _install(monkeypatch, interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        sp.run(_args())
+
+    scriptor_dir = tmp_path / ".archilles" / "scriptor"
+    assert "10593" not in sp._load_state(scriptor_dir)
+    assert not (scriptor_dir / sp.REJECTED_FOLDER / "10593").exists()
+    assert not (scriptor_dir / sp.WORK_FOLDER / "10593").exists()
+
+
 def test_force_replaces_the_bundle_that_is_there(tmp_path, monkeypatch):
     pdf = _pdf(tmp_path / "book.pdf", [PAGE_A, PAGE_B])
     scriptor_dir = tmp_path / ".archilles" / "scriptor"
