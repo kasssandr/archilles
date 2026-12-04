@@ -518,6 +518,46 @@ def _chatty_run_all(body: str):
     return run_all
 
 
+RUN_LOG = r"""# scriptor 0.1.0, format 0.7.0
+1 of 352 pages carry no text layer. This backend does not OCR; a scan needs an OCR backend.
+Reading 352 pages from D:\Lib\.archilles\scriptor\_work\00118\pages…
+Output format: md
+351 of 352 pages reassembled from geometry
+Dominant type size: 9.5pt
+Headings placed: 232 of 453 entries (on the page named 225, by reading order 7)
+Regions named: {'front-matter': 2, 'bibliography': 39}
+Calibration (main pages only): threshold <= 43 chars
+  Most common line lengths: [(49, 2297), (48, 2269)]
+Contents pages the front-matter zone named otherwise: 6 (rendered as one list under one heading)
+Written: D:\Lib\.archilles\scriptor\_work\00118\book.md
+Notes: 93 footnotes -> D:\Lib\.archilles\scriptor\_work\00118\book.md.notes.json
+Audit: 0 uncertain footnotes -> D:\Lib\.archilles\scriptor\_work\00118\book.md.audit.txt
+Pagination: top edge, 89% of pages attested; 9 readings overruled -> D:\Lib\x\book.md.pagination.txt
+Decisions open: 3 candidates -> D:\Lib\.archilles\scriptor\_work\00118\book.md.decisions.txt
+A message Scriptor did not have yesterday
+A message Scriptor did not have yesterday
+"""
+
+
+def test_the_medium_view_keeps_the_findings_and_drops_the_bookkeeping():
+    assert sp.medium_view(RUN_LOG) == [
+        "1 of 352 pages carry no text layer. This backend does not OCR; a scan needs an OCR backend.",
+        "351 of 352 pages reassembled from geometry",
+        "Headings placed: 232 of 453 entries (on the page named 225, by reading order 7)",
+        "Regions named: {'front-matter': 2, 'bibliography': 39}",
+        "Notes: 93 footnotes",
+        "Pagination: top edge, 89% of pages attested; 9 readings overruled",
+        "Decisions open: 3 candidates",
+        "A message Scriptor did not have yesterday",
+    ]
+
+
+def test_the_medium_view_says_nothing_when_every_page_came_through():
+    assert sp.medium_view("199 of 199 pages reassembled from geometry\n") == []
+    assert sp.medium_view("351 of 352 pages reassembled from geometry\n") == [
+        "351 of 352 pages reassembled from geometry"]
+
+
 @pytest.mark.parametrize("output,shown", [("full", True), ("compact", False)])
 def test_compact_output_keeps_scriptor_off_the_console(tmp_path, monkeypatch, capsys,
                                                          output, shown):
@@ -532,10 +572,28 @@ def test_compact_output_keeps_scriptor_off_the_console(tmp_path, monkeypatch, ca
     assert "#10593" in seen.out and "Bundle OK" in seen.out
 
 
-def test_the_library_output_setting_is_read_and_full_by_default(tmp_path):
+def test_the_medium_output_shows_the_view_not_the_raw_messages(tmp_path, monkeypatch, capsys):
+    book, _pdf_path = _book(tmp_path)
+    _wire(tmp_path, monkeypatch, [book], [])
+    quiet = _fake_run_all(f"[p. 87] {PAGE_A}\n\n[p. 88] {PAGE_B}")
+
+    def run_all(pdf, out_path, pages_dir=None, chunking_strategy="basic"):
+        print("Output format: md", file=sys.stderr)
+        print("Notes: 2 footnotes -> C:\\x\\book.md.notes.json", file=sys.stderr)
+        quiet(pdf, out_path, pages_dir=pages_dir, chunking_strategy=chunking_strategy)
+
+    _install(monkeypatch, run_all)
+    sp.run(_args(output="medium"))
+    seen = capsys.readouterr()
+    assert "Output format" not in seen.out + seen.err
+    assert "         Notes: 2 footnotes\n" in seen.out
+    assert "Bundle OK: coverage" in seen.out
+
+
+def test_the_library_output_setting_is_read_and_medium_by_default(tmp_path):
     from src.archilles.config import get_scriptor_config
 
-    assert get_scriptor_config(tmp_path)["output"] == "full"
+    assert get_scriptor_config(tmp_path)["output"] == "medium"
     (tmp_path / ".archilles").mkdir()
     (tmp_path / ".archilles" / "config.json").write_text(
         json.dumps({"scriptor": {"output": "compact"}}), encoding="utf-8")

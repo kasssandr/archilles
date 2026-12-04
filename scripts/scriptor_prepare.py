@@ -41,6 +41,7 @@ import argparse
 import contextlib
 import io
 import json
+import re
 import shutil
 import sys
 import time
@@ -208,6 +209,65 @@ def _move_bundle(work: Path, target: Path, keep_pages: bool) -> None:
     shutil.move(str(work), str(target))
 
 
+# ── the console view of a Scriptor run ───────────────────────────────────────
+
+# Scriptor's messages the medium view leaves out: bookkeeping, calibration and
+# intermediate counts that a later line sums up. A message not named here is
+# shown -- a new one is seen until someone decides it is noise.
+_MEDIUM_DROP = (
+    "Reading ",
+    "Output format:",
+    "Dominant type size:",
+    "Invisible characters:",
+    "Footnote blocks cut by type size:",
+    "Footnote continuations reattached",
+    "Run-in headings separated",
+    "Titles this volume names:",
+    "Running heads kept as the title",
+    "Contents:",
+    "Contents links:",
+    "Contents and outline:",
+    "Contents pages the front-matter zone",
+    "Page label position:",
+    "Folio band:",
+    "Folio candidates the consensus rejected",
+    "Head-region lines carrying",
+    "Numbered lines judged",
+    "Mode distribution:",
+    "Calibration (main pages only):",
+    "Most common line lengths:",
+    "Written:",
+    "Annotated master:",
+)
+# Shown only when they report something open.
+_MEDIUM_DROP_WHEN_ZERO = ("Audit: 0 uncertain", "Decisions open: 0 ")
+_ALL_PAGES = re.compile(r"(\d+) of (\d+) pages reassembled from geometry$")
+_PATH_TAIL = re.compile(r"\s*->\s*\S*[\\/]\S*\s*$")
+
+
+def medium_view(text: str) -> list[str]:
+    """The lines of a Scriptor run worth reading on the console.
+
+    Warnings, pages, notes, headings, regions, pagination and structure stay;
+    file paths are cut off and a line said twice is shown once. The whole
+    record stands in ``book.md.run.txt``.
+    """
+    shown: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("# scriptor "):
+            continue
+        if line.startswith(_MEDIUM_DROP) or line.startswith(_MEDIUM_DROP_WHEN_ZERO):
+            continue
+        every = _ALL_PAGES.match(line)
+        if every and every.group(1) == every.group(2):
+            continue                                 # all pages came through: nothing to see
+        line = _PATH_TAIL.sub("", line)
+        if line not in shown:
+            shown.append(line)
+    return shown
+
+
 def prepare_volume(
     book_id: str,
     pdf: Path,
@@ -215,7 +275,7 @@ def prepare_volume(
     *,
     chunking: str,
     keep_pages: bool,
-    compact: bool = False,
+    output: str = "full",
 ) -> tuple[Path | None, Any, dict]:
     """Run Scriptor over one PDF and judge the result.
 
@@ -223,8 +283,10 @@ def prepare_volume(
     run failed or a condition refused it; the rejected bundle is kept under
     ``_rejected/<key>/`` so its audit and decisions can be read.
 
-    ``compact`` keeps Scriptor's messages off the console. Nothing is lost:
-    Scriptor writes them to ``book.md.run.txt`` beside the master either way.
+    ``output``: ``full`` lets Scriptor's messages through as they come,
+    ``medium`` shows the findings that matter (see :func:`medium_view`),
+    ``compact`` none. Nothing is lost: Scriptor writes all of them to
+    ``book.md.run.txt`` beside the master either way.
     """
     from src.archilles.scriptor_build import BundleCheck
 
@@ -238,16 +300,21 @@ def prepare_volume(
     master = work / "book.md"
 
     started = time.perf_counter()
+    sink = io.StringIO()
     try:
         from scriptor import pipeline
 
-        if compact:
-            sink = io.StringIO()
-            with contextlib.redirect_stderr(sink), contextlib.redirect_stdout(sink):
-                pipeline.run_all(pdf, master, pages_dir=work / "pages",
-                                 chunking_strategy=chunking)
-        else:
+        if output == "full":
             pipeline.run_all(pdf, master, pages_dir=work / "pages", chunking_strategy=chunking)
+        else:
+            try:
+                with contextlib.redirect_stderr(sink), contextlib.redirect_stdout(sink):
+                    pipeline.run_all(pdf, master, pages_dir=work / "pages",
+                                     chunking_strategy=chunking)
+            finally:
+                if output == "medium":
+                    for line in medium_view(sink.getvalue()):
+                        print(f"         {line}")
     except KeyboardInterrupt:
         # Ctrl+C stops the run; it is no verdict on the volume. Caught as a
         # failure, it was recorded as refused and the run went on with the
@@ -469,7 +536,7 @@ def run(args) -> int:
 
     scriptor_cfg = get_scriptor_config(library_path)
     chunking = args.chunking or scriptor_cfg["chunking"]
-    compact = (args.output or scriptor_cfg["output"]) == "compact"
+    output = args.output or scriptor_cfg["output"]
 
     print(f"\n{'=' * 64}")
     print("  ARCHILLES — SCRIPTOR PREPARE")
@@ -560,7 +627,7 @@ def run(args) -> int:
 
             master, check, timings = prepare_volume(
                 book_id, Path(pdf), scriptor_dir,
-                chunking=chunking, keep_pages=args.keep_pages, compact=compact,
+                chunking=chunking, keep_pages=args.keep_pages, output=output,
             )
 
             entry = {
@@ -589,7 +656,7 @@ def run(args) -> int:
 
             stats["built"] += 1
             checks = check.as_dict()
-            if compact:
+            if output == "compact":
                 print(f"         Bundle OK ({timings.get('seconds')}s)")
             else:
                 print(f"         Bundle OK: coverage {_fmt_share(checks['coverage'])}, "
@@ -711,8 +778,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="prepare only; write the ids to the library's index queue")
     parser.add_argument("--chunking", choices=["basic", "scientific"],
                         help="override the library's scriptor.chunking setting")
-    parser.add_argument("--output", choices=["full", "compact"],
-                        help="console output per volume: full (Scriptor's messages) or "
+    parser.add_argument("--output", choices=["full", "medium", "compact"],
+                        help="console output per volume: full (all of Scriptor's messages), "
+                             "medium (its findings, without paths and bookkeeping) or "
                              "compact (one line per volume, with its id); overrides the "
                              "library's scriptor.output setting. Scriptor's messages always "
                              "stand in book.md.run.txt")
