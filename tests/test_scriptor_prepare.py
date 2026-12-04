@@ -434,7 +434,8 @@ def _args(**over):
     base = dict(all=True, tag=None, author=None, ids=None, collection=None, item_type=None,
                 rating=None, filter_authors=None, exclude_tags=None, include_excluded=True,
                 limit=None, dry_run=False, force=False, index=True, chunking="scientific",
-                keep_pages=False, report_only=False, no_lock=True, replace_released=False)
+                keep_pages=False, report_only=False, no_lock=True, replace_released=False,
+                output=None)
     base.update(over)
     return SimpleNamespace(**base)
 
@@ -465,6 +466,61 @@ def test_indexing_is_handed_the_book_file_never_the_master(tmp_path, monkeypatch
 
     assert sp.run(_args()) == 0
     assert indexed == [(str(pdf), "10593", True)]
+
+
+def test_ids_are_prepared_in_the_order_given_not_by_id(tmp_path, monkeypatch):
+    """The watchdog hands over its priority order; the database answers by id
+    (2026-12-04: Phase B bundled the oldest books first)."""
+    import scripts.batch_index as bi
+
+    monkeypatch.setattr(bi, "get_books_by_ids",
+                        lambda lib, ids: [{"id": i} for i in sorted(ids)])
+    books = sp._select_books(_args(all=False, ids="6156,779,31,5428"), tmp_path, None)
+    assert [b["id"] for b in books] == [6156, 779, 31, 5428]
+
+
+def test_each_volume_line_names_its_id(tmp_path, monkeypatch, capsys):
+    book, _pdf_path = _book(tmp_path)
+    _wire(tmp_path, monkeypatch, [book], [])
+    _install(monkeypatch, _fake_run_all(f"[p. 87] {PAGE_A}\n\n[p. 88] {PAGE_B}"))
+
+    sp.run(_args())
+    assert "#10593 Bauer: Die Aneignung von Bildern" in capsys.readouterr().out
+
+
+def _chatty_run_all(body: str):
+    """A run_all that talks on the console, as Scriptor does."""
+    quiet = _fake_run_all(body)
+
+    def run_all(pdf, out_path, pages_dir=None, chunking_strategy="basic"):
+        print("SCRIPTOR-STDOUT")
+        print("SCRIPTOR-STDERR", file=sys.stderr)
+        quiet(pdf, out_path, pages_dir=pages_dir, chunking_strategy=chunking_strategy)
+    return run_all
+
+
+@pytest.mark.parametrize("output,shown", [("full", True), ("compact", False)])
+def test_compact_output_keeps_scriptor_off_the_console(tmp_path, monkeypatch, capsys,
+                                                         output, shown):
+    book, _pdf_path = _book(tmp_path)
+    _wire(tmp_path, monkeypatch, [book], [])
+    _install(monkeypatch, _chatty_run_all(f"[p. 87] {PAGE_A}\n\n[p. 88] {PAGE_B}"))
+
+    sp.run(_args(output=output))
+    seen = capsys.readouterr()
+    assert ("SCRIPTOR-STDERR" in seen.err) is shown
+    assert ("SCRIPTOR-STDOUT" in seen.out) is shown
+    assert "#10593" in seen.out and "Bundle OK" in seen.out
+
+
+def test_the_library_output_setting_is_read_and_full_by_default(tmp_path):
+    from src.archilles.config import get_scriptor_config
+
+    assert get_scriptor_config(tmp_path)["output"] == "full"
+    (tmp_path / ".archilles").mkdir()
+    (tmp_path / ".archilles" / "config.json").write_text(
+        json.dumps({"scriptor": {"output": "compact"}}), encoding="utf-8")
+    assert get_scriptor_config(tmp_path)["output"] == "compact"
 
 
 def test_a_second_run_skips_the_volume_it_already_bundled(tmp_path, monkeypatch, capsys):

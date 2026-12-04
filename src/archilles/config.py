@@ -335,6 +335,9 @@ def get_mode(library_path: Path | None = None) -> str:
 # drops the definitions.
 _SCRIPTOR_DEFAULTS = {
     "chunking": "scientific",
+    # Console output of a prepare run: "full" shows Scriptor's messages,
+    # "compact" one line per volume. Full while Scriptor is developed.
+    "output": "full",
 }
 
 

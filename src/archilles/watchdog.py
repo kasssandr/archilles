@@ -1177,7 +1177,7 @@ class WatchdogScanner:
                     continue
                 file_path = formats[0]['path']
                 book_id = str(cid)
-                print(f"\n[{i}/{total_p2}] {meta.get('author', '')}: {meta['title']}")
+                print(f"\n[{i}/{total_p2}] #{cid} {meta.get('author', '')}: {meta['title']}")
                 try:
                     if cid in phase1_only_ids:
                         # Refresh phase1 stub with updated metadata — no full indexing
@@ -1254,7 +1254,7 @@ class WatchdogScanner:
                                else discover_formats(Path(meta['path'])))
                     if not formats:
                         continue
-                    print(f"\n[{already_done + j}/{total_p3}] {meta.get('author', '')}: {entry['title']}")
+                    print(f"\n[{already_done + j}/{total_p3}] #{cid} {meta.get('author', '')}: {entry['title']}")
                     try:
                         if index_metadata_only or entry.get('metadata_only'):
                             rag.index_book(formats[0]['path'], str(cid), phase='phase1')
@@ -1303,7 +1303,7 @@ class WatchdogScanner:
                            else discover_formats(Path(meta['path']))) if meta else []
                 if not formats:
                     continue
-                print(f"\n[bundle {j}/{len(bundles)}] {meta.get('author', '')}: {entry['title']}")
+                print(f"\n[bundle {j}/{len(bundles)}] #{cid} {meta.get('author', '')}: {entry['title']}")
                 try:
                     rag.index_book(formats[0]['path'], str(cid), force=True)
                     results['bundle_indexed'] += 1
@@ -1392,7 +1392,7 @@ class WatchdogScanner:
                            else discover_formats(Path(meta['path'])))
                 if not formats:
                     continue
-                print(f"\n[{already_done + j}/{total_p4}] {meta.get('author', '')}: {entry['title']}")
+                print(f"\n[{already_done + j}/{total_p4}] #{cid} {meta.get('author', '')}: {entry['title']}")
                 try:
                     res = rag.index_book(formats[0]['path'], str(cid), force=False)
                     # Mark only a fresh full index pending_external (2.5).

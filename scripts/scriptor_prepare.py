@@ -38,6 +38,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import shutil
 import sys
@@ -115,7 +117,13 @@ def _select_books(args, library_path: Path, adapter) -> list[dict[str, Any]]:
         return books
 
     if args.ids:
-        return get_books_by_ids(library_path, [int(i) for i in args.ids.split(",") if i.strip()])
+        # The order of --ids is the caller's: the watchdog hands over its
+        # priority order (tags, stars, newest first). The database returns
+        # the books by id, which would put the oldest first.
+        ids = [int(i) for i in args.ids.split(",") if i.strip()]
+        rank = {cid: n for n, cid in enumerate(ids)}
+        books = get_books_by_ids(library_path, ids)
+        return sorted(books, key=lambda b: rank.get(int(b["id"]), len(rank)))
     if args.tag:
         return get_books_by_tag(library_path, args.tag, exclude_tags=excludes,
                                 rating=args.rating, author_filter=args.filter_authors)
@@ -207,12 +215,16 @@ def prepare_volume(
     *,
     chunking: str,
     keep_pages: bool,
+    compact: bool = False,
 ) -> tuple[Path | None, Any, dict]:
     """Run Scriptor over one PDF and judge the result.
 
     Returns ``(master_or_None, check, timings)``. The master is None when the
     run failed or a condition refused it; the rejected bundle is kept under
     ``_rejected/<key>/`` so its audit and decisions can be read.
+
+    ``compact`` keeps Scriptor's messages off the console. Nothing is lost:
+    Scriptor writes them to ``book.md.run.txt`` beside the master either way.
     """
     from src.archilles.scriptor_build import BundleCheck
 
@@ -229,7 +241,13 @@ def prepare_volume(
     try:
         from scriptor import pipeline
 
-        pipeline.run_all(pdf, master, pages_dir=work / "pages", chunking_strategy=chunking)
+        if compact:
+            sink = io.StringIO()
+            with contextlib.redirect_stderr(sink), contextlib.redirect_stdout(sink):
+                pipeline.run_all(pdf, master, pages_dir=work / "pages",
+                                 chunking_strategy=chunking)
+        else:
+            pipeline.run_all(pdf, master, pages_dir=work / "pages", chunking_strategy=chunking)
     except BaseException as exc:                 # SystemExit included: the CLI may raise it
         check = BundleCheck(error=f"{type(exc).__name__}: {exc}")
         print(f"         Scriptor failed: {check.error}")
@@ -442,7 +460,9 @@ def run(args) -> int:
         print(f"📝 {report}")
         return 0
 
-    chunking = args.chunking or get_scriptor_config(library_path)["chunking"]
+    scriptor_cfg = get_scriptor_config(library_path)
+    chunking = args.chunking or scriptor_cfg["chunking"]
+    compact = (args.output or scriptor_cfg["output"]) == "compact"
 
     print(f"\n{'=' * 64}")
     print("  ARCHILLES — SCRIPTOR PREPARE")
@@ -484,7 +504,7 @@ def run(args) -> int:
     rag = None
     for i, book in enumerate(books, 1):
         book_id = str(book["id"])
-        print(f"\n[{i}/{len(books)}] {book.get('author', '')}: {book.get('title', '')}")
+        print(f"\n[{i}/{len(books)}] #{book_id} {book.get('author', '')}: {book.get('title', '')}")
 
         pdf = _pdf_of(book)
         if not pdf:
@@ -533,7 +553,7 @@ def run(args) -> int:
 
             master, check, timings = prepare_volume(
                 book_id, Path(pdf), scriptor_dir,
-                chunking=chunking, keep_pages=args.keep_pages,
+                chunking=chunking, keep_pages=args.keep_pages, compact=compact,
             )
 
             entry = {
@@ -562,11 +582,14 @@ def run(args) -> int:
 
             stats["built"] += 1
             checks = check.as_dict()
-            print(f"         Bundle OK: coverage {_fmt_share(checks['coverage'])}, "
-                  f"attested {_fmt_share(checks['attested'])}, "
-                  f"inherited {_fmt_share(checks['inherited'])}, "
-                  f"{checks['definitions']} notes, {entry['decisions']} open decisions "
-                  f"({timings.get('seconds')}s)")
+            if compact:
+                print(f"         Bundle OK ({timings.get('seconds')}s)")
+            else:
+                print(f"         Bundle OK: coverage {_fmt_share(checks['coverage'])}, "
+                      f"attested {_fmt_share(checks['attested'])}, "
+                      f"inherited {_fmt_share(checks['inherited'])}, "
+                      f"{checks['definitions']} notes, {entry['decisions']} open decisions "
+                      f"({timings.get('seconds')}s)")
 
         index_error = None
         if args.index:
@@ -681,6 +704,11 @@ def build_parser() -> argparse.ArgumentParser:
                         help="prepare only; write the ids to the library's index queue")
     parser.add_argument("--chunking", choices=["basic", "scientific"],
                         help="override the library's scriptor.chunking setting")
+    parser.add_argument("--output", choices=["full", "compact"],
+                        help="console output per volume: full (Scriptor's messages) or "
+                             "compact (one line per volume, with its id); overrides the "
+                             "library's scriptor.output setting. Scriptor's messages always "
+                             "stand in book.md.run.txt")
     parser.add_argument("--keep-pages", action="store_true",
                         help="keep Scriptor's page models beside the master (~50 KB/page)")
     parser.add_argument("--report-only", action="store_true",
