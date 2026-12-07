@@ -814,7 +814,7 @@ Die Dokumentation (`AGENTS.md`, `ARCHITECTURE.md`) beschrieb zudem den stillgele
 
 **Nach außen dokumentiert** ist das Bündel seit dem 17. November 2026: `README.md`, `FEATURES.md` §2.2, `USAGE.md`, `FAQ.md`, und in Scriptors `README.md` sowie in §3 der Spec.
 
-**Nachtrag (7. Dezember 2026): Scriptor setzt, und Translatio ist ein weiterer Abnehmer.** Zu den drei Abnehmern (Retrieval, Übersetzung im Archillator, Markdown-Konversion) sind zwei Rollen hinzugekommen. Scriptor setzt einen Master als PDF, EPUB und Word (ADR-042). Translatio (ADR-041) nimmt Scriptor als harte Abhängigkeit in derselben Richtung wie Archilles: Es ruft Scriptors Kommandos auf und importiert dessen Module, Scriptor importiert nichts aus Translatio. K1 gilt weiter, der Vertrag für den Archillator ist unverändert. K7 ebenso: Die neuen Kopffelder des Masters (`note_style`, `note_form`, `enrichments`; Spec 0.7.0, Entwurf) und die bibliographischen Felder für das Kolophon (`original_title`, `original_language`, `translated_with`) sind keine Archilles-Syntax.
+**Nachtrag (7. Dezember 2026): Scriptor setzt, und Translatio ist ein weiterer Abnehmer.** Zu den drei Abnehmern (Retrieval, Übersetzung im Archillator, Markdown-Konversion) sind zwei Rollen hinzugekommen. Scriptor setzt einen Master als PDF, EPUB und Word (ADR-042). Translatio (ADR-041) nimmt Scriptor als harte Abhängigkeit in derselben Richtung wie Archilles: Es ruft Scriptors Kommandos auf und importiert dessen Module, Scriptor importiert nichts aus Translatio. K1 gilt weiter, der Vertrag für den Archillator ist unverändert. K7 ebenso: Die neuen Kopffelder des Masters (`note_style`, `note_form`, `enrichments`; Spec 0.7.0) und die bibliographischen Felder für das Kolophon (`original_title`, `original_language`, `translated_with`) sind keine Archilles-Syntax.
 
 ---
 
@@ -1039,7 +1039,7 @@ Für die Vorstufe spricht zweierlei: Ein Vorhaben ohne Abnehmer kann zur Spieler
 
 **Verworfen:** Das Impressum des Originals auszulesen und in das eigene Kolophon zu überführen (vom Nutzer am 7. Dezember erwogen, entschieden: behalten). Eine Lesefassung als eigene Datei. Das Wort *Vorlage* (ADR-041).
 
-**Umsetzungsstand (7. Dezember 2026): gebaut.** In Scriptor: Satz, EPUB, Word, Anreicherungen, das Kolophon mit Zitierzeile und KI-Hinweis, die zeilentreue Titelei. In Translatio: Stufe 5 mit Auftrag, Ausgabeordner und ergänztem Kopf. Spec 0.7.0 ist noch Entwurf.
+**Umsetzungsstand (7. Dezember 2026): gebaut.** In Scriptor: Satz, EPUB, Word, Anreicherungen, das Kolophon mit Zitierzeile und KI-Hinweis, die zeilentreue Titelei. In Translatio: Stufe 5 mit Auftrag, Ausgabeordner und ergänztem Kopf. Spec 0.7.0 ist am 7. Dezember freigegeben, als erste Version ohne Entwurfsvermerk.
 
 ---
 

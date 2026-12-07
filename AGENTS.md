@@ -51,7 +51,7 @@ pytest                 # tests
 
 All source code — comments, docstrings, identifiers, log/error messages and test prose — is written in **English**. German is allowed only where it is data, not code: user-facing locale strings (e.g. `src/archilles/i18n.py`) and the docs under `docs/` that are intentionally German (`DECISIONS.md`, `ROADMAP.md`).
 
-Public-facing text (README, published docs, CHANGELOG) follows the rules in CLAUDE.md, section "Public-facing documents". Read that section before editing any of them.
+Public-facing text (README, published docs) follows the rules in CLAUDE.md, section "Public-facing documents". Read that section before editing any of them.
 
 ## Architecture
 
