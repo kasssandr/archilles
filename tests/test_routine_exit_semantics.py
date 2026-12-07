@@ -73,14 +73,14 @@ def library(tmp_path, monkeypatch):
     monkeypatch.setattr(rr.runtime_lock, "release", lambda: None)
     monkeypatch.setattr(
         rr.process_lifetime, "tie_child_to_parent", lambda pid: None)
-    monkeypatch.setattr(rr, "_sync_index_status", lambda *a: None)
+    monkeypatch.setattr(rr, "_sync_status_columns", lambda *a: None)
     return lib
 
 
 @pytest.fixture
 def synced(library, monkeypatch):
     seen = []
-    monkeypatch.setattr(rr, "_sync_index_status",
+    monkeypatch.setattr(rr, "_sync_status_columns",
                         lambda library_path, env, log_file, source: seen.append(library_path))
     return seen
 
