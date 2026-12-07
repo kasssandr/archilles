@@ -159,14 +159,14 @@ def _chat_inbox_command(library_path: Path, options: dict | None) -> list[str] |
     return cmd
 
 
-def _sync_index_status(library_path: Path, env: dict, log_file: Path, source: str) -> None:
-    """Mirror the index state into Calibre's status columns after a run.
+def _sync_status_columns(library_path: Path, env: dict, log_file: Path, source: str) -> None:
+    """Bring Calibre's status columns in line after a run.
 
     No GPU work, so it runs after the lock is released; a failure is logged
     and never changes the routine's exit code.
     """
-    print("--- index status columns ---")
-    cmd = [sys.executable, str(REPO_ROOT / "scripts" / "index_status_sync.py"),
+    print("--- status columns ---")
+    cmd = [sys.executable, str(REPO_ROOT / "scripts" / "calibre_status_sync.py"),
            "--library", str(library_path)]
     try:
         rc = subprocess.run(cmd, env=env, cwd=str(REPO_ROOT), timeout=3600).returncode
@@ -174,7 +174,7 @@ def _sync_index_status(library_path: Path, env: dict, log_file: Path, source: st
         rc = f"failed ({exc})"
     with log_file.open("a", encoding="utf-8") as f:
         f.write(f"[{datetime.now().astimezone().isoformat()}] {source}: "
-                f"index status exit {rc}\n")
+                f"status columns exit {rc}\n")
 
 
 def _derive_intent(cmd: list[str]) -> dict[str, bool]:
@@ -570,7 +570,7 @@ def main() -> int:
         heartbeat_stop.set()
         runtime_lock.release()
         if finished and adapter == "calibre":
-            _sync_index_status(library_path, env, log_file, args.source)
+            _sync_status_columns(library_path, env, log_file, args.source)
 
 
 if __name__ == "__main__":
