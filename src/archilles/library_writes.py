@@ -19,6 +19,17 @@ first Calibre write of a process ``metadata.db`` is copied to
 ``<library>/.archilles/backups/``, ``calibredb`` refuses while the Calibre
 desktop app runs, and every write is journalled in
 ``~/.archilles/library_writes.jsonl``.
+
+A tool that has to write while Calibre stays open may ask for the content
+server instead (``live=True``). The write then goes to the running Calibre
+itself, which applies it to its open library. The server needs an account
+with write access; its password stays in a file, never on a command line::
+
+    "library_writes": {"calibre": true,
+                       "calibre_server": {"url": "http://localhost:8080/#My-Library",
+                                          "username": "archilles"}}
+
+``password_file`` defaults to ``~/.archilles/calibre-server-password.txt``.
 """
 
 from __future__ import annotations
@@ -135,34 +146,66 @@ def backup_calibre(library: Path) -> Path | None:
     return target
 
 
+DEFAULT_PASSWORD_FILE = "calibre-server-password.txt"
+
+
+def calibre_server(config_path: Path | None = None) -> dict | None:
+    """The content server to write through while Calibre runs, if set up.
+
+    Returns ``{"url", "username", "password_file"}`` or ``None`` when the
+    block is missing, lacks a URL or user, or its password file is absent.
+    """
+    block = _setting(config_path).get("calibre_server")
+    if not isinstance(block, dict) or not block.get("url") or not block.get("username"):
+        return None
+    password = Path(block.get("password_file")
+                    or master_archilles_dir() / DEFAULT_PASSWORD_FILE).expanduser()
+    if not password.is_file():
+        return None
+    return {"url": str(block["url"]), "username": str(block["username"]),
+            "password_file": password}
+
+
 def calibredb(library: Path | str, *args: str, purpose: str,
               executable: str | Path = "calibredb",
               library_flag: str = "--with-library",
+              live: bool = False,
               **run_kwargs: Any) -> subprocess.CompletedProcess:
     """Run ``calibredb`` on ``library``; a writing subcommand passes the gate.
 
-    ``run_kwargs`` go to :func:`subprocess.run` (``capture_output`` defaults
-    to True, ``text`` to True unless an ``encoding`` is given).
+    With ``live`` a write while Calibre runs goes through its content server
+    (see :func:`calibre_server`) instead of being refused; with Calibre
+    closed it goes to the library directly as before. ``run_kwargs`` go to
+    :func:`subprocess.run` (``capture_output`` defaults to True, ``text`` to
+    True unless an ``encoding`` is given).
     """
     if not args:
         raise ValueError("calibredb needs a subcommand")
     command = args[0]
     writes = command not in _READING
+    target = [f"{library_flag}={library}"]
+    via = "library"
     if writes:
         require("calibre", purpose)
         if app_running("calibre"):
-            raise WritesDisabled(
-                f"Calibre is running; close it before {purpose} (calibredb {command}).")
+            server = calibre_server() if live else None
+            if server is None:
+                hint = (" or set up library_writes.calibre_server" if live else "")
+                raise WritesDisabled(
+                    f"Calibre is running; close it{hint} before {purpose} (calibredb {command}).")
+            target = [f"{library_flag}={server['url']}",
+                      "--username", server["username"],
+                      "--password", f"<f:{server['password_file']}>"]
+            via = "content server"
         backup_calibre(Path(library))
     run_kwargs.setdefault("capture_output", True)
     if "encoding" not in run_kwargs:
         run_kwargs.setdefault("text", True)
-    result = subprocess.run(
-        [str(executable), *args, f"{library_flag}={library}"], **run_kwargs)
+    result = subprocess.run([str(executable), *args, *target], **run_kwargs)
     if writes:
         journal("calibre", command,
                 {"purpose": purpose, "library": str(library), "args": list(args[1:]),
-                 "returncode": result.returncode},
+                 "via": via, "returncode": result.returncode},
                 ok=result.returncode == 0)
     return result
 
