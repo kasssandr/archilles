@@ -73,7 +73,16 @@ def library(tmp_path, monkeypatch):
     monkeypatch.setattr(rr.runtime_lock, "release", lambda: None)
     monkeypatch.setattr(
         rr.process_lifetime, "tie_child_to_parent", lambda pid: None)
+    monkeypatch.setattr(rr, "_sync_index_status", lambda *a: None)
     return lib
+
+
+@pytest.fixture
+def synced(library, monkeypatch):
+    seen = []
+    monkeypatch.setattr(rr, "_sync_index_status",
+                        lambda library_path, env, log_file, source: seen.append(library_path))
+    return seen
 
 
 def _run_with_exit(monkeypatch, returncode: int) -> int:
@@ -115,6 +124,14 @@ class TestTodaysRunMarker:
         _run_with_exit(monkeypatch, EXIT_USAGE)
 
         assert not _marker(library).exists()
+
+
+class TestIndexStatusAfterTheRun:
+    def test_a_finished_calibre_run_syncs_the_status_columns(
+            self, library, synced, monkeypatch):
+        _run_with_exit(monkeypatch, EXIT_PARTIAL)
+
+        assert synced == [library]
 
 
 class TestWeeklyMailReadsTheSameCodes:

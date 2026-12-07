@@ -159,6 +159,24 @@ def _chat_inbox_command(library_path: Path, options: dict | None) -> list[str] |
     return cmd
 
 
+def _sync_index_status(library_path: Path, env: dict, log_file: Path, source: str) -> None:
+    """Mirror the index state into Calibre's status columns after a run.
+
+    No GPU work, so it runs after the lock is released; a failure is logged
+    and never changes the routine's exit code.
+    """
+    print("--- index status columns ---")
+    cmd = [sys.executable, str(REPO_ROOT / "scripts" / "index_status_sync.py"),
+           "--library", str(library_path)]
+    try:
+        rc = subprocess.run(cmd, env=env, cwd=str(REPO_ROOT), timeout=3600).returncode
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        rc = f"failed ({exc})"
+    with log_file.open("a", encoding="utf-8") as f:
+        f.write(f"[{datetime.now().astimezone().isoformat()}] {source}: "
+                f"index status exit {rc}\n")
+
+
 def _derive_intent(cmd: list[str]) -> dict[str, bool]:
     """What the run was *asked* to do, read back from the command just built.
 
@@ -371,6 +389,7 @@ def main() -> int:
         return 1
     heartbeat_stop = threading.Event()
     runtime_lock.start_heartbeat(heartbeat_stop)
+    finished = False
     try:
         start = datetime.now().astimezone()
         print(f"[{start.isoformat()}] {args.source}: {' '.join(cmd)}")
@@ -470,6 +489,7 @@ def main() -> int:
             timed_out = True
 
         t_out.join(timeout=5)
+        finished = True
 
         end = datetime.now().astimezone()
         duration = (end - start).total_seconds()
@@ -549,6 +569,8 @@ def main() -> int:
     finally:
         heartbeat_stop.set()
         runtime_lock.release()
+        if finished and adapter == "calibre":
+            _sync_index_status(library_path, env, log_file, args.source)
 
 
 if __name__ == "__main__":

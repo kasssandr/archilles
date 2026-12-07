@@ -96,6 +96,53 @@ def test_no_write_while_calibre_runs(home, calls, monkeypatch):
     assert calls == []
 
 
+def _server(home, **extra):
+    block = {"url": "http://localhost:8080/#Lib", "username": "archilles", **extra}
+    (home / "config.json").write_text(json.dumps(
+        {"library_writes": {"calibre": True, "calibre_server": block}}), encoding="utf-8")
+
+
+def test_a_live_write_goes_through_the_content_server(home, calls, monkeypatch):
+    _server(home)
+    (home / lw.DEFAULT_PASSWORD_FILE).write_text("secret", encoding="utf-8")
+    (home / "metadata.db").write_bytes(b"db")
+    monkeypatch.setattr(lw, "app_running", lambda target: True)
+    lw.calibredb(home, "set_custom", "index_status", "7", "Flat Embedding",
+                 purpose="test", live=True)
+    cmd = calls[0]
+    assert "--with-library=http://localhost:8080/#Lib" in cmd
+    assert cmd[cmd.index("--username") + 1] == "archilles"
+    # the password is handed over as a file, never as text on the command line
+    assert cmd[cmd.index("--password") + 1] == f"<f:{home / lw.DEFAULT_PASSWORD_FILE}>"
+    assert "secret" not in " ".join(cmd)
+    entry = json.loads((home / "library_writes.jsonl").read_text(encoding="utf-8"))
+    assert entry["via"] == "content server" and "secret" not in json.dumps(entry)
+
+
+def test_live_with_calibre_closed_writes_to_the_library(home, calls):
+    _server(home)
+    (home / lw.DEFAULT_PASSWORD_FILE).write_text("secret", encoding="utf-8")
+    lw.calibredb(home, "set_custom", "index_status", "7", "x", purpose="test", live=True)
+    assert calls[0][-1] == f"--with-library={home}"
+
+
+def test_live_without_a_usable_server_is_refused(home, calls, monkeypatch):
+    _server(home)            # no password file
+    monkeypatch.setattr(lw, "app_running", lambda target: True)
+    with pytest.raises(lw.WritesDisabled, match="calibre_server"):
+        lw.calibredb(home, "set_custom", "index_status", "7", "x", purpose="test", live=True)
+    assert calls == []
+
+
+def test_without_live_the_server_is_not_used(home, calls, monkeypatch):
+    _server(home)
+    (home / lw.DEFAULT_PASSWORD_FILE).write_text("secret", encoding="utf-8")
+    monkeypatch.setattr(lw, "app_running", lambda target: True)
+    with pytest.raises(lw.WritesDisabled, match="running"):
+        lw.calibredb(home, "add_format", "7", "x.md", purpose="test")
+    assert calls == []
+
+
 def test_zotero_writer_needs_the_switch(home):
     with pytest.raises(lw.WritesDisabled):
         lw.zotero_writer("test", library_id="1", library_type="user", api_key="k")
