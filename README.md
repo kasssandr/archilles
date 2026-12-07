@@ -349,12 +349,13 @@ Beta testers from all humanities disciplines are welcome. If you keep a substant
 
 ## The Archilles Family
 
-Scriptor prepares, Archilles retrieves, Archillator translates — three tools, one path: from the printed apparatus to a citable answer, in any language, on your own machine. Scriptor and Archillator stand alone. Archilles installs Scriptor as a library, because it reads prepared documents through Scriptor's own reader instead of keeping a copy of the format; you run Scriptor yourself only for the books you want bundles for. All three are developed under one fixed charter: **local-first, source-true, the scholar as the acting subject**. Contributions are welcome within that charter; beyond it, the license invites forks.
+Scriptor prepares, Archilles retrieves, Archillator and Translatio translate — four tools, one path: from the printed apparatus to a citable answer, in any language, on your own machine. Scriptor and Archillator stand alone. Archilles installs Scriptor as a library, because it reads prepared documents through Scriptor's own reader instead of keeping a copy of the format; you run Scriptor yourself only for the books you want bundles for. Translatio installs Scriptor too and runs it at every step. All four are developed under one fixed charter: **local-first, source-true, the scholar as the acting subject**. Contributions are welcome within that charter; beyond it, the license invites forks.
 
 - **[archilles-scriptor](https://github.com/kasssandr/archilles-scriptor)** — turns scholarly PDFs into Markdown whose footnotes stay anchored to their sentences and whose printed page labels survive as citation addresses.
 - **[archillator](https://github.com/kasssandr/archillator)** — browser-based translation of books and academic texts that keeps the scholarly apparatus intact.
+- **[archilles-translatio](https://github.com/kasssandr/archilles-translatio)** — a translation workshop on your own machine: it takes a text from the printed original through its master, its preparation and its translation to a PDF, EPUB or Word file that still cites the original's pages.
 
-The interchange contract of the family — the *prepared document* — is specified in [PREPARED_FORMAT_SPEC](https://github.com/kasssandr/archilles-scriptor/blob/main/docs/PREPARED_FORMAT_SPEC.md). A prepared document kept beside a book in the library is its [Scriptor bundle](#scriptor-bundles): the same text is what Archilles indexes, what Archillator translates and what you read.
+The interchange contract of the family — the *prepared document* — is specified in [PREPARED_FORMAT_SPEC](https://github.com/kasssandr/archilles-scriptor/blob/main/docs/PREPARED_FORMAT_SPEC.md). A prepared document kept beside a book in the library is its [Scriptor bundle](#scriptor-bundles): the same text is what Archilles indexes, what Archillator and Translatio translate and what you read.
 
 ---
 

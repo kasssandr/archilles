@@ -2,7 +2,7 @@
 
 **Dokumenttyp:** Lebende Referenz für strategische und technische Entscheidungen
 **Erstfassung:** 13. Februar 2026
-**Letzte Überarbeitung:** 17. November 2026 (Nachträge zum Stand: ADR-014, ADR-030, ADR-032 bis ADR-036; zuvor 11. November: ADR-040 Themenkarte und Fernverwandtschaften, Entwurf; 18. September: ADR-033 Gliederungsmodell, ADR-034 Adresse einer Stelle)
+**Letzte Überarbeitung:** 7. Dezember 2026 (ADR-041 Translatio und Archillator, ADR-042 Ausgaben, ADR-043 Ablage; Nachtrag zu ADR-032; zuvor 17. November: Nachträge zum Stand: ADR-014, ADR-030, ADR-032 bis ADR-036; zuvor 11. November: ADR-040 Themenkarte und Fernverwandtschaften, Entwurf; 18. September: ADR-033 Gliederungsmodell, ADR-034 Adresse einer Stelle)
 **Zweck:** Jede neue Claude-Session, jeder künftige Contributor und Tom selbst in drei Monaten sollen verstehen, *warum* ARCHILLES so gebaut ist, wie es gebaut ist.
 
 ---
@@ -814,6 +814,8 @@ Die Dokumentation (`AGENTS.md`, `ARCHITECTURE.md`) beschrieb zudem den stillgele
 
 **Nach außen dokumentiert** ist das Bündel seit dem 17. November 2026: `README.md`, `FEATURES.md` §2.2, `USAGE.md`, `FAQ.md`, und in Scriptors `README.md` sowie in §3 der Spec.
 
+**Nachtrag (7. Dezember 2026): Scriptor setzt, und Translatio ist ein weiterer Abnehmer.** Zu den drei Abnehmern (Retrieval, Übersetzung im Archillator, Markdown-Konversion) sind zwei Rollen hinzugekommen. Scriptor setzt einen Master als PDF, EPUB und Word (ADR-042). Translatio (ADR-041) nimmt Scriptor als harte Abhängigkeit in derselben Richtung wie Archilles: Es ruft Scriptors Kommandos auf und importiert dessen Module, Scriptor importiert nichts aus Translatio. K1 gilt weiter, der Vertrag für den Archillator ist unverändert. K7 ebenso: Die neuen Kopffelder des Masters (`note_style`, `note_form`, `enrichments`; Spec 0.7.0, Entwurf) und die bibliographischen Felder für das Kolophon (`original_title`, `original_language`, `translated_with`) sind keine Archilles-Syntax.
+
 ---
 
 ### ADR-033: Das Gliederungsmodell — Tiefe ist Verschachtelung, die Kapitelebene deklariert der Band (September 2026)
@@ -961,6 +963,116 @@ Für die Vorstufe spricht zweierlei: Ein Vorhaben ohne Abnehmer kann zur Spieler
 **Verworfen:** Ein eigenes trainiertes Modell als Weg zum „alles gelesen" (Kosten, und es kann nicht belegen). Benennung der Themenfelder allein per LLM (bindet die Karte an einen Anbieter). Tags aus der Karte nachzutragen oder zu korrigieren (verletzt die Write-Policy und kehrt das Verhältnis von Nutzer und Maschine um). Fernverwandtschaft allein aus dem Abstand zweier Buchmittelwerte (Vault-Linker-Befund). Die Karte als Vorstufe des Wiki-Generators (siehe Einordnung).
 
 **Umsetzungsstand (November 2026): nicht begonnen.** Kein Code, keine Messung.
+
+---
+
+### ADR-041: Translatio und Archillator — zwei Wege, ein Format (Dezember 2026)
+
+**Kontext:** Übersetzt wurde ein aufbereiteter Band bisher im Archillator. Scriptor schreibt das Übersetzungsprofil (`scriptor translate-prep`), das Bibliographisches in `<dnt>…</dnt>` schützt; der Archillator übersetzt es im Browser mit dem Stil *Archilles* und gibt Markdown zurück. Für einen ganzen Band fehlte, was um die Übersetzung herum liegt: der Abgleich des Masters mit den Seitenbildern, Entscheidungen über Passagen in dritten Sprachen und über Namensformen vor der Übersetzung, eine Prüfung je Absatz danach und der Satz des Ergebnisses. Das geschah bisher von Hand in der Werkstatt (Lab). Seit dem 5. Dezember 2026 gibt es dafür `archilles-translatio`: eine lokale Anwendung, ein kleiner Server auf dem eigenen Rechner mit dem Browser als Oberfläche. Sie führt einen Text durch fünf Stufen: Eingang, Master, Vorbereitung, Übersetzung, Ausgabe. Jede Stufe schließt der Nutzer selbst; innerhalb einer Stufe sind beliebig viele Runden möglich, und jede Runde hinterlässt eine Fassung.
+
+**Entscheidung** (Nutzer, 7. Dezember 2026):
+
+- **Beide Werkzeuge werden weiterentwickelt.** Der Archillator bleibt das eigenständige Werkzeug ohne Installation und der niedrigschwellige Einstieg: Passagen, Dokumente, auch DOCX und EPUB. Translatio ist der mächtigere Harness um die Dokumentübersetzung herum, für ganze Bände.
+- **Ein Format.** Was Translatio in Stufe 3 als *Ausgangstext* vorbereitet, ist das Prepared Document mit `<dnt>`-Schutz, wie `scriptor translate-prep` es schreibt. Hinzu kommen zwei Entscheidungen des Nutzers: Passagen in einer dritten Sprache bleiben stehen und bekommen auf Wunsch ihre Übersetzung in eckigen Klammern dahinter (`[Übers.: …]`, beides geschützt), und die abweichenden Namensformen stehen im *Briefing*. Derselbe Ausgangstext muss sich auch durch den Archillator schicken lassen. Translatio führt kein eigenes Format ein.
+- **Alles durch Scriptor.** Translatio hat keine zweite Pipeline. Den Master macht `scriptor all`, die Ausgaben setzen `scriptor typeset`, `epub` und `docx` (ADR-042). Scriptor ist für Translatio wie für Archilles eine harte Abhängigkeit in einer Richtung (ADR-032).
+- **Der Projektordner ist Werkstatt.** Fassungen werden nie überschrieben. Die Arbeitskopie ist eine gewöhnliche Markdown-Datei, die auch ein anderer Editor bearbeiten darf; Translatio nimmt eine solche Änderung als eigene Fassung auf. Freigegebene Texte leben im Archiv (ADR-043), nicht im Projektordner.
+- **Jeder Begriff zweisprachig.** Stufen, Ausgaben und Anreicherungen sind in `archilles-translatio/docs/GLOSSARY.md` englisch und deutsch festgelegt, dazu eine Kennung für den Code; im Code gilt Englisch. Ein neuer Name bekommt beide Sprachen, bevor er in die Oberfläche geht.
+- **„Vorlage" ist aufgegeben.** Das Wort meinte zweierlei: das gedruckte Buch und die Datei, die Stufe 3 für die Übersetzung macht. Das Gedruckte heißt *Original* (englisch *original*), die Stufe *Vorbereitung* (*Preparation*), ihr Ergebnis *Ausgangstext* (*source text*). Ältere Projekte stellt Translatio beim Öffnen um.
+
+**Begründung:**
+
+- *Zwei Werkzeuge für zwei Zugänge.* Wer einen Aufsatz übersetzen will, soll nichts installieren müssen. Wer einen Band übersetzt, braucht Fassungen, Prüfungen und Entscheidungen, die ein Browser-Werkzeug ohne Projektablage nicht halten kann. Ein einziges Werkzeug wäre für das eine zu schwer und für das andere zu leicht.
+- *Ein Format hält beide Wege gleichwertig.* Solange beide denselben Ausgangstext lesen, ist die Wahl des Werkzeugs eine Frage des Komforts und nicht des Ergebnisses: Seiten, Noten und geschützte Stellen überstehen beide Wege gleich. Ein zweites Format würde die Familie spalten (vgl. K1 und K7 in ADR-032).
+- *Die Entscheidungen gehören vor die Übersetzung.* Ob ein lateinisches Zitat übersetzt wird und wie ein Name im Deutschen heißt, entscheidet sich besser einmal für den ganzen Band als danach Absatz für Absatz.
+
+**Konsequenzen:**
+
+- Der Archillator nimmt das Briefing des Ausgangstexts an. Es geht in jede Anfrage, hinter die Regeln seines Stils *Archilles*; ohne es ginge die Namensliste verloren.
+- Was ein Werkzeug über die Übersetzung in den Kopf des Dokuments schreibt (Titel, Sprache, Titel und Sprache des Originals, `translated_with`; ADR-042), lautet in beiden Werkzeugen gleich. Nur dann weist Scriptors Kolophon eine Übersetzung aus dem Archillator ebenso aus wie eine aus Translatio.
+- Beide prüfen nach der Übersetzung dasselbe, Absatz für Absatz: Notenverweise, Seitenmarken, Notendefinitionen, geschützte Passagen. Eine im Archillator gemachte Übersetzung lässt sich in Stufe 4 von Translatio laden und wird dort geprüft, als wäre sie dort entstanden. So ist Translatio der Harness um den Archillator.
+- Scriptors Briefing sagt dem Modell in Regel 5, die `<dnt>`-Tags zu entfernen; das ist für eine Übersetzung im Chat gedacht. Ein Werkzeug, das selbst prüft, verlangt das Gegenteil und sagt es dem Modell ausdrücklich. Geprüft wird der geschützte Wortlaut, nicht die Zahl der Tags.
+- Ein Major-Sprung der Spec betrifft jetzt drei Abnehmer: Archilles, Archillator und Translatio.
+
+**Verworfen:** Den Dokumentmodus des Archillators zugunsten von Translatio einzustellen; der Einstieg ohne Installation ginge verloren. Ein eigenes Austauschformat zwischen beiden Werkzeugen.
+
+**Umsetzungsstand (7. Dezember 2026):** Translatio ist in allen fünf Stufen gebaut (5. bis 7. Dezember). Der Weg über den Archillator ist am 7. Dezember gebaut: Export von Ausgangstext und Briefing, Briefing und Kopf im Archillator, die gemeinsame Prüfung, der Import nach Stufe 4. Die Ablage in Zotero und Calibre (ADR-043) ist entschieden, nicht gebaut.
+
+---
+
+### ADR-042: Ausgaben — Text, Satz und Datei; das Kolophon zitiert das Original (Dezember 2026)
+
+**Kontext:** Seit dem 1. Dezember 2026 setzt Scriptor einen Master selbst: als PDF Seite für Seite oder fließend (`scriptor typeset`), seit dem 2. Dezember als EPUB (`scriptor epub`), seit dem 7. Dezember als Word-Dokument (`scriptor docx`). Zugleich trugen die Fassungen der Werkstatt Zusätze in eckigen Klammern: Übersetzungen von Zitaten, Korrekturen und Nachträge späterer Ausgaben. Zu entscheiden war, welche Ausgaben es gibt, wie sie heißen, was mit den Zusätzen geschieht und was eine gesetzte Datei über sich selbst sagt.
+
+**Entscheidung** (Nutzer, 7. Dezember 2026):
+
+- **Drei Achsen.** Eine Ausgabe ist je eine Wahl beim Text, beim Satz und bei der Datei.
+  - *Text:* Lesefassung oder Studienfassung.
+  - *Satz* (für ein PDF): Referenz, eine Seite je Seite des Originals; Fließsatz, die Seitenzahlen des Originals als Marken am Rand oder im Text; Tablet, jede Seite des Originals auf zwei Seiten nebeneinander; Synopse, links die Seite des Originals, rechts die Übersetzung. Braucht eine Seite der Synopse mehr Platz als das Original, folgt eine Zusatzseite, oder die Seite wird verlängert.
+  - *Datei:* Markdown, PDF, EPUB, Word.
+
+  Referenz, Tablet und Synopse behalten die Seiten des Originals und setzen es als PDF voraus. Ein Auftrag in Translatio darf auf jeder Achse mehreres wählen; jede Kombination entsteht, und ihr Dateiname sagt, welche sie ist.
+- **Lese- und Studienfassung**, nach der Unterscheidung der Verlage zwischen Lese- und Studienausgabe. Die Studienfassung trägt die *Anreicherungen*, die Lesefassung lässt sie weg. Als Datei gehalten wird nur die Studienfassung; die Lesefassung ist ein Satz derselben Datei (`--enrichments none`).
+- **Anreicherungen** sind, was dem Text über das hinaus beigegeben ist, was sein Autor schrieb: Übersetzungen von Passagen in dritten Sprachen, Korrigenda, Addenda. Jede steht in eckigen Klammern hinter der Stelle, eröffnet von einer Kennung und einem Doppelpunkt (`[Übers.: …]`, `[1912: …]`). Die Kennungen der Übersetzung kennt Scriptor. Alle anderen erklärt der Kopf des Dokuments (`enrichments: Engl. Ausg.; 1912`), weil auch ein Autor eckige Klammern setzt. Spec §4.9 (0.7.0) hält die Konvention fest. Die Studienfassung setzt Anreicherungen als eigene Notenreihe mit Buchstaben (a, b, c, durch den Band gezählt); kurze Wendungen und ganze Zeilen bleiben im Text.
+- **Das Kolophon** steht auf der Rückseite der Titelseite, im EPUB im Impressum, und spricht die Sprache des Bandes: Deutsch für einen deutschen Text, Englisch für jeden anderen. Es trägt in dieser Folge:
+  - das Impressum des Originals, Zeile für Zeile;
+  - die Zitierzeile des Originals;
+  - bei einer Übersetzung, aus welcher Sprache, von wem und dass sie KI-gestützt entstand;
+  - wie die Seiten dieses Satzes zu denen des Originals stehen, mit dem Satz *Zitiert wird nach dem Original*;
+  - was aus den Anreicherungen wurde;
+  - Master, Formatversion und Datum.
+- **Die Zitierzeile** nennt Autor, Titel, Zeitschrift oder Sammelband beziehungsweise Ort und Verlag, Jahr und DOI. Deutsch folgt sie dem Brauch der deutschen Geisteswissenschaften („Autor, Titel, in: Zeitschrift 50 (1915), 395–415"), sonst Chicago. Sie kommt aus dem Kopf des Masters; eine Übersetzung führt den Titel des Originals in `original_title`. Translatio ergänzt den Kopf vor dem Satz aus dem Eingang (Titel, Autor, Jahr, *Erschienen in*) und, wo das Projekt mit Calibre verknüpft ist, aus dem Calibre-Datensatz (Verlag, DOI).
+- **Der Hinweis auf die KI** nennt die Modelle, deren Wortlaut in der Übersetzung steht (`translated_with`): „Übersetzung aus dem Englischen, KI-gestützt (Translatio, …)". Eine menschliche Übersetzung nennt ihren Übersetzer (`translator`).
+- **Das Impressum des Originals bleibt, und die Titelei steht zeilentreu.** Scriptor erkennt die Impressumsseite (ISBN, Library of Congress, Nationalbibliothek, Rechtevorbehalt und Ähnliches), und vor ihr endet die Titelei nicht. In der Region `front-matter` ist ein Zeilenumbruch ein Zeilenumbruch (Spec §4.4).
+
+**Begründung:**
+
+- *Die Zitieradresse überlebt jede Ausgabe.* Jede Ausgabe behält, wonach zitiert wird: die gedruckte Seite und die gedruckte Notennummer des Originals. Das ist die Zitations-Integrität, auf Dateien angewandt; das Kolophon sagt es dem Leser ausdrücklich.
+- *Eine Datei, die weitergegeben wird, muss sich selbst ausweisen.* Ein PDF verlässt den Rechner ohne Projektordner und ohne Metadaten. Was es ist, woher es kommt und wie es zu zitieren ist, muss deshalb in ihm stehen. Dasselbe gilt für die KI: Wer eine Übersetzung weitergibt, soll nicht verschweigen können, wie sie entstand.
+- *Die Unterscheidung der Verlage ist eingeführt.* Leser kennen Lese- und Studienausgabe; ein Kunstwort müsste erklärt werden.
+- *Das Impressum ist Teil des Originals.* Es aus dem Satz zu lösen und in ein eigenes Kolophon umzuschreiben hieße, die Quelle zu bearbeiten, wo sie nur wiederzugeben ist.
+
+**Konsequenzen:**
+
+- Bezeichnungen und Kennungen stehen in Translatios Glossar. Scriptor, Translatio, Archillator, der Werkstatt-Leitfaden und die Website folgen ihm.
+- Das Word-Dokument setzt die Buchstabennoten mit eigener Notenmarke (`w:customMarkFollows`). Word verlangt die Marke zusätzlich im Notentext, LibreOffice zeigt sie deshalb doppelt. Der Fehler liegt beim Import in LibreOffice, nicht in der Datei; er wird hingenommen.
+- Fehlen dem Eingang Zeitschrift oder Verlag, bleibt die Zitierzeile unvollständig, aber richtig.
+
+**Verworfen:** Das Impressum des Originals auszulesen und in das eigene Kolophon zu überführen (vom Nutzer am 7. Dezember erwogen, entschieden: behalten). Eine Lesefassung als eigene Datei. Das Wort *Vorlage* (ADR-041).
+
+**Umsetzungsstand (7. Dezember 2026): gebaut.** In Scriptor: Satz, EPUB, Word, Anreicherungen, das Kolophon mit Zitierzeile und KI-Hinweis, die zeilentreue Titelei. In Translatio: Stufe 5 mit Auftrag, Ausgabeordner und ergänztem Kopf. Spec 0.7.0 ist noch Entwurf.
+
+---
+
+### ADR-043: Ablage — Werkstatt, Archiv, Erzeugnis; Zotero und Calibre gleichrangig (Dezember 2026)
+
+**Kontext:** Am 21. November 2026 hat der Nutzer für die Titel der Werkstatt drei Orte mit je einer Rolle festgelegt. Die *Werkstatt* hält Arbeitskopien und wird nicht indexiert. Das *Archiv* ist der Calibre-Datensatz mit echten Dateien und wird nur durch die Freigabe beschrieben. Die *Erzeugnisse*, Bündel, EPUBs und Index, werden aus dem Archiv abgeleitet und dürfen jederzeit neu entstehen. Seit dem 25. November geht jeder Schreibzugriff auf Zotero oder Calibre durch ein Tor (`src/archilles/library_writes.py`): Opt-in je Ziel, Zotero nur über seine Web-API, Calibre nur über `calibredb`; die SQLite-Dateien bleiben auf jedem Weg nur lesbar (ADR-005). Translatio braucht dieselbe Ordnung für das, was es ausgibt.
+
+**Entscheidung** (Nutzer, 7. Dezember 2026):
+
+- **Der Projektordner ist Werkstatt, Zotero oder Calibre das Archiv.** Was freigegeben ist, lebt im Archiv.
+- **Zotero und Calibre sind gleichrangige Ziele.** Als Standard nimmt Zotero Aufsätze, Calibre Bücher. Später kann Scriptors Wissen über die Gliederung, Buch oder Aufsatz, die Wahl treffen.
+  - Ein Aufsatz aus Zotero: Die Übersetzung kommt neben das Original, markiert mit `exclude` und/oder einem eigenen Tag wie `translated`. Sonst dient eine Zotero-Sammlung „Translatio" als Eingang.
+  - Ein Buch aus Calibre: Das Original bleibt in der Hauptbibliothek, die Übersetzung kommt in eine eigene Calibre-Bibliothek „Translatio".
+- **Zotero speichert standardmäßig auf Zoteros Server** (Web-API), weil die Zielgruppe an mehreren Rechnern arbeitet. Wahlweise gehen verknüpfte Dateien in einen eigenen lokalen Ordner.
+- **Ohne Archiv nutzbar.** Scriptor und Translatio funktionieren ohne Zotero und ohne Calibre; die Ausgabe bleibt dann im Ausgabeordner. Die Ziele sind austauschbar angelegt.
+- **PDF-Regel.** Das erste PDF eines Datensatzes wird sein PDF-Format, wenn er noch keines hat; jedes weitere geht nach `data/`. Das gilt auch für den Datensatz der Übersetzung. In Zotero kommt das erste PDF neben das Original, als ausgeschlossen markiert.
+- **Bündel und Index leitet Archilles ab.** Translatio schreibt nur das Archiv: Dateien, `release.json`, Spalten. Bündel und Index entstehen beim nächsten Watchdog-Lauf. Dafür muss Archilles einen freigegebenen Master erkennen, und die Spalten müssen als Bestellkanal taugen.
+- **Die Werkstatt räumt auf.** Die Arbeitsdateien eines Projekts werden zwei Wochen nach der Freigabe gelöscht, wenn niemand mehr an ihnen arbeitet. Die Frist beginnt mit der Freigabe, jede Änderung setzt sie neu, gelöscht wird in den Papierkorb; `project.json` und das Protokoll bleiben.
+- **Aufgeschoben:** Aufsätze, die bisher in Calibre liegen, in Zoteros Ablage zu überführen.
+
+**Begründung:**
+
+- *Freigegebenes gehört dorthin, wo der Nutzer seine Literatur ohnehin führt*, mit Metadaten, Sicherung und Synchronisation. Ein Projektordner hat nichts davon.
+- *Gleichrangig, weil die Zielgruppe beides benutzt.* Aufsätze leben meist in Zotero, Bücher oft in Calibre; das ist der Multi-App-Gedanke, auf die Ablage angewandt.
+- *Ein Weg zum Bündel.* Weil Translatio nur das Archiv schreibt und alles Weitere Archilles überlässt, entsteht ein Bündel auf genau einem Weg, und die Zulassungsbedingungen aus ADR-032 gelten unverändert.
+- *Aufräumen mit Frist statt sofort*, weil Nacharbeit nach einer Freigabe die Regel ist. Der Papierkorb macht ein Versehen umkehrbar.
+
+**Konsequenzen:**
+
+- Jeder Schreibzugriff geht durch `library_writes`. Ein Calibre-Ziel verlangt deshalb das Opt-in und ein geschlossenes Calibre, oder den Content-Server.
+- Archilles braucht eine Regel, woran es einen freigegebenen Master erkennt (`release.json`). Den zugehörigen Kontrakt führt `WATCHDOG_AND_WIKI.md` (§II.5, §II.6).
+
+**Umsetzungsstand (7. Dezember 2026): nicht gebaut.** Für die Titel der Werkstatt gibt es ein internes Freigabe-Skript; Translatio legt seine Ausgaben bisher nur in den Ausgabeordner.
 
 ---
 

@@ -1,6 +1,6 @@
 # ARCHILLES – Architecture
 
-**Last updated:** November 2026 (Scriptor bundles: the two-pass coverage test, linked masters, what a bundle commits the system to; EPUB page lists in the format choice. September 2026: Scriptor seam — `ScriptorExtractor`, bundle text source, provenance columns; the modular pipeline described as what it is since July — experimental)
+**Last updated:** December 2026 (the family around ARCHILLES: Scriptor, Archillator, Translatio; the gate for library writes. November 2026: Scriptor bundles: the two-pass coverage test, linked masters, what a bundle commits the system to; EPUB page lists in the format choice. September 2026: Scriptor seam — `ScriptorExtractor`, bundle text source, provenance columns; the modular pipeline described as what it is since July — experimental)
 
 This document describes *how* ARCHILLES is built. For *why* these choices were made, see [DECISIONS.md](DECISIONS.md).
 
@@ -81,6 +81,17 @@ The system is built around three principles: privacy by architecture (not by pol
                           └────────────────────────────────────────────┘
 ```
 
+## The family around ARCHILLES
+
+ARCHILLES is one of four tools that share one text format. ARCHILLES and Translatio need Scriptor; otherwise each runs without the others.
+
+- **Scriptor** ([archilles-scriptor](https://github.com/kasssandr/archilles-scriptor)) turns a printed text into a *prepared document* (`PREPARED_FORMAT_SPEC.md`): a Markdown master that keeps the printed page numbers as markers, binds every footnote to its sentence and names the regions of the volume, with sidecars that say how far each page number can be trusted. It also sets a master: as a PDF page for page with the original, running on, for a tablet held sideways or beside the original; as an EPUB; as a Word document. Every setting carries a colophon that cites the original and keeps its pages as the citation address.
+- **ARCHILLES** reads a prepared document as a *bundle* in the library and indexes it in place of the book's PDF (see the Scriptor Extractor below).
+- **Archillator** ([archillator](https://github.com/kasssandr/archillator)) translates in the browser, with nothing to install. A prepared document goes through it with its markers intact: Scriptor's translation profile (`scriptor translate-prep`) protects with `<dnt>…</dnt>` what must not be translated.
+- **Translatio** ([archilles-translatio](https://github.com/kasssandr/archilles-translatio)) is a local application, a small server on the scholar's own machine with the browser as its interface. It takes one text through five stages: intake, master, preparation, translation, output. Scriptor makes the master and every output; each round leaves a version in the project folder, and nothing is overwritten. What the preparation stage hands to the translation, the source text and its briefing, is what Archillator reads, so either tool can translate it; a translation made in Archillator comes back into Translatio and is checked paragraph by paragraph as one made there. Translatio reads Calibre, never writes it, to find a project's title and the data its colophon cites.
+
+Dependencies run one way. ARCHILLES and Translatio import Scriptor's reader of the format and run its commands; Scriptor imports nothing from either. A change to the format is a change for the whole family, which is why every master names the version of the specification it was written to (`format_version`).
+
 * * *
 
 ## Core Components
@@ -109,6 +120,10 @@ Per book: title, author(s), publisher, publication date, ISBN/identifiers, langu
 The comments field deserves special attention. In many researchers' Calibre libraries, comments contain far more than publisher blurbs: NotebookLM deep-dive analyses, personal reading notes, collected reviews, and structured research summaries. ARCHILLES treats this as a first-class data source and indexes it as a chunk type of its own (`calibre_comment`) in the same table as the book text (see Storage Layer below).
 
 **Custom field discovery** works by querying Calibre's `custom_columns` table at startup and mapping each field to the appropriate search metadata. This means a user who has created fields like `research_project`, `source_reliability`, or `century` gets those fields indexed automatically without touching any configuration.
+
+### 1c\. Library writes (`src/archilles/library_writes.py`)
+
+ARCHILLES reads Zotero and Calibre and by default never changes them (ADR-005). The few tools that have to write, such as a format added after OCR, a review moved from Calibre to Zotero or a column that records a release, go through one gate. Writing is an opt-in per target in the master config (`"library_writes": {"zotero": false, "calibre": true}`). Off is not a dry run: a tool asked to write is refused before it starts. Zotero is written only through its web API, Calibre only through `calibredb`, which refuses while the Calibre desktop app runs, or, for a tool that must write while Calibre stays open, through Calibre's content server. The SQLite files stay read-only on every path. Before the first Calibre write of a process, `metadata.db` is copied to `<library>/.archilles/backups/` (the newest three copies stay), and every write is journalled in `~/.archilles/library_writes.jsonl`.
 
 ### 2\. Extractors Layer (`src/extractors/`)
 
