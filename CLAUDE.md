@@ -51,8 +51,8 @@ Note: parts of the codebase still carry German comments/docstrings from before t
 
 ## Public-facing documents
 
-Applies to README.md, the published docs under docs/, CHANGELOG and any
-text a user of Archilles will read.
+Applies to README.md, the published docs under docs/ and any text a user
+of Archilles will read.
 
 The binding style guide is docs/internal/WORDING.md. That folder is
 excluded from git, so the file exists only on the maintainer's machine.
