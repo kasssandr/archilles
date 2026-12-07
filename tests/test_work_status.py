@@ -92,3 +92,10 @@ def test_translatio_root_comes_from_its_settings(tmp_path, monkeypatch):
     assert str(ws.translatio_root()).replace("\\", "/") == "D:/T"
     monkeypatch.setenv("TRANSLATIO_CONFIG_DIR", str(tmp_path / "none"))
     assert ws.translatio_root() is None
+
+
+def test_a_marker_naming_the_translation_releases_it(tmp_path):
+    lib = _library(tmp_path, {})
+    (lib / ".archilles" / "scriptor" / "00007" / "release.json").write_text(
+        json.dumps({"translatio": {"id": 3}}), encoding="utf-8")
+    assert [(c.book, c.value) for c in ws.plan(lib, None)] == [(7, ws.TRANSLATION_RELEASED)]

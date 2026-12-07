@@ -48,13 +48,25 @@ class ColumnMissing(RuntimeError):
 
 
 def from_bundles(library: Path) -> dict[int, str]:
-    """Titles whose Scriptor bundle carries a release marker."""
+    """Titles whose Scriptor bundle carries a release marker.
+
+    A marker that names the translation's record (``translatio``) released
+    the translation together with the master.
+    """
     folder = Path(library) / ".archilles" / BUNDLE_FOLDER
     if not folder.is_dir():
         return {}
-    return {int(marker.parent.name): MASTER_RELEASED
-            for marker in folder.glob(f"*/{RELEASE_MARKER}")
-            if marker.parent.name.isdigit()}
+    found = {}
+    for marker in folder.glob(f"*/{RELEASE_MARKER}"):
+        if not marker.parent.name.isdigit():
+            continue
+        try:
+            data = json.loads(marker.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        translated = isinstance(data, dict) and bool(data.get("translatio"))
+        found[int(marker.parent.name)] = TRANSLATION_RELEASED if translated else MASTER_RELEASED
+    return found
 
 
 def project_stage(stages: dict) -> str:
