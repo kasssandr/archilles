@@ -586,7 +586,7 @@ D:\Calibre Library\
 ├── .archilles\
 │   ├── rag_db\          # LanceDB index (all content + annotations)
 │   ├── scriptor\        # Scriptor bundles, one folder per book (back this up)
-│   │   ├── 01234\       #   book.md, book.review.md, sidecars
+│   │   ├── 01234\       #   book.md, book.proof.md, sidecars
 │   │   ├── REPORT.md    #   every volume with its values and state
 │   │   └── state.json
 │   └── config.json      # Optional configuration

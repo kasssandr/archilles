@@ -74,14 +74,14 @@ Configurable threshold filters out low-confidence matches before they reach the 
 
 A *bundle* is the prepared text of one book. [archilles-scriptor](https://github.com/kasssandr/archilles-scriptor) produces it from the book's PDF, and it is kept in `<library>/.archilles/scriptor/<key>/` (`key` is the book ID; numeric IDs are zero-padded to five digits). Where a book has a bundle, indexing reads the bundle's text instead of the PDF.
 
-**What is swapped and what is not.** Only the text source. The book file remains the book's identity: metadata, tags, annotations, export links and the `source_file` column still refer to the PDF. This holds for Calibre and Zotero libraries alike.
+**What is swapped and what is not.** Only the base text. The book file remains the book's identity: metadata, tags, annotations, export links and the `source_file` column still refer to the PDF. This holds for Calibre and Zotero libraries alike.
 
 **What a bundle contains:**
 
 | File | Contents |
 |------|----------|
 | `book.md` | The master: Scriptor's text with printed page markers (`[p. 88]`), region markers (`[region: bibliography]`) and footnotes bound to their sentences. This is the file that is indexed, and the one you may edit |
-| `book.review.md` | The same text with Scriptor's uncertainty flags. For reading; never indexed |
+| `book.proof.md` | The proof: the same text with Scriptor's uncertainty flags. For reading; never indexed |
 | `book.md.pagination.json` | Per page: physical position, printed label, and the witness behind the label (`printed`, `link`, `toc`, `catalogue`, `computed`) |
 | `book.md.structure.json` | The volume's headings with their true depth, and the level its chapters open on |
 | `book.md.notes.json` | The number printed behind each footnote |

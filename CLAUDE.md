@@ -91,7 +91,7 @@ Non-obvious constraints and entry points (the rest of the layout is best read fr
 - **`src/calibre_db.py`** — Read-only access to Calibre's `metadata.db` (SQLite). This is an absolute boundary: never write to the Calibre library.
 - **`src/service/archilles_service.py`** — Single facade used by MCP server, web UI, and CLI. Start here when adding new features.
 - **`src/archilles/engine/`** — Core RAG engine (`ArchillesRAG` facade composing `Indexer`, `Searcher`, `PromptBuilder`). Start here for engine changes.
-- **Scriptor seam** — `archilles-scriptor` is a hard runtime dependency, one direction only. A bundle under `<library>/.archilles/scriptor/<key>/` replaces a book's *text source* (`Indexer._text_source`), never its identity. `src/extractors/scriptor_extractor.py` reads it, `scripts/scriptor_prepare.py` builds it (ADR-032).
+- **Scriptor seam** — `archilles-scriptor` is a hard runtime dependency, one direction only. A bundle under `<library>/.archilles/scriptor/<key>/` replaces a book's *base text* (`Indexer._base_text`), never its identity. `src/extractors/scriptor_extractor.py` reads it, `scripts/scriptor_prepare.py` builds it (ADR-032).
 - **`src/calibre_mcp/server.py`** — MCP server. Carefully manages stdout/stderr: any stray write corrupts the JSON-RPC protocol.
 
 ### Search Architecture (Two-Stage)
@@ -144,6 +144,7 @@ Reports are written in German. No commit needed; the Lab routine indexes the vau
 
 ## Important Docs
 
+- `docs/GLOSSARY.md` — The family's terms (English, German, code identifier). Read it before naming anything in code or docs; a new term is settled there before it is used.
 - `docs/ARCHITECTURE.md` — Technical deep-dive
 - `docs/DECISIONS.md` — Decision archive (German): why the system is built the way it is. Read the relevant ADR before revisiting a settled design question.
 - `docs/ROADMAP.md` — Planned work and, more importantly, its sequencing and the gates between stages
