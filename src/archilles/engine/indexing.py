@@ -976,9 +976,10 @@ class Indexer:
             convert_to_numpy=True,
         )
 
-    def _text_source(self, book_path: Path, book_id: str) -> Path:
-        """Where the book's text is read from: its Scriptor bundle, if the
-        library holds one for ``book_id``, else the book file itself.
+    def _base_text(self, book_path: Path, book_id: str) -> Path:
+        """The book's base text, the file its text is read from: the master of
+        its Scriptor bundle, if the library holds one for ``book_id``, else
+        the book file itself.
 
         Only the text moves. The book file stays the book's identity --
         metadata, viewer annotations (keyed by the file's path) and links are
@@ -1076,7 +1077,7 @@ class Indexer:
         # PHASE 2: Full content indexing (default)
         # Step 1: Extract text
         start_time = time.time()
-        extracted = self._rag.extractor.extract(self._text_source(book_path, book_id))
+        extracted = self._rag.extractor.extract(self._base_text(book_path, book_id))
         extract_time = time.time() - start_time
 
         # Detect scanned/mostly-scanned PDFs
@@ -1276,7 +1277,7 @@ class Indexer:
         with self._override_extractor_chunking(
             self._rag._prepare_chunk_size, self._rag._prepare_overlap
         ):
-            extracted = self._rag.extractor.extract(self._text_source(book_path, book_id))
+            extracted = self._rag.extractor.extract(self._base_text(book_path, book_id))
         extract_time = time.time() - start_time
 
         # Handle hierarchical chunking if requested

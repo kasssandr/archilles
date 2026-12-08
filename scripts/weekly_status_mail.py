@@ -241,7 +241,7 @@ def _format_source_block(name: str, adapter: str, library: Path, rows: list[dict
             f"    Unindexierbar (in der Warteschlange, ohne Datei): {skipped}"
         )
         lines.append(
-            "      Grund steht im watchdog.log der Quelle (skipped_no_file)"
+            "      Grund steht im watchdog.log des Bestands (skipped_no_file)"
         )
 
     orphans = sum((r.get("stats", {}) or {}).get("orphans_removed", 0) or 0 for r in rows)

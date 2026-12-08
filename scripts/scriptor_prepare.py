@@ -13,7 +13,7 @@ when the bundle is made.
 
 Indexing afterwards is handed the **book file**, never the master: the book file
 is the book's identity — Calibre metadata, viewer annotations and links are
-looked up with it, and ``Indexer._text_source`` switches only the text source.
+looked up with it, and ``Indexer._base_text`` switches only the base text.
 
 Usage:
     # what would happen, without running Scriptor
@@ -380,7 +380,7 @@ def write_report(scriptor_dir: Path, state: dict[str, dict], run: dict[str, Any]
         f"*Stand: {datetime.now().strftime('%Y-%m-%d %H:%M')} — "
         f"geschrieben von `scripts/scriptor_prepare.py`.*",
         "",
-        "Ein Bündel ersetzt die Textquelle des Buchs; das Buch selbst bleibt seine",
+        "Ein Bündel ersetzt die Textgrundlage des Buchs; das Buch selbst bleibt seine",
         "Calibre- bzw. Zotero-Datei. Vier Zulassungsbedingungen entscheiden beim",
         "Erzeugen: Textabdeckung der Seiten, Noten gegen Scriptors Audit, Anteil",
         "bezeugter Seiten, und der Anteil Text, der unter der Nummer einer anderen",
@@ -458,7 +458,7 @@ def write_report(scriptor_dir: Path, state: dict[str, dict], run: dict[str, Any]
         lines += [
             "## Jetzt entbehrlich",
             "",
-            "Diese Bände lagen als aufbereitetes Dokument in einer anderen Quelle.",
+            "Diese Bände lagen als aufbereitetes Dokument in einem anderen Bestand.",
             "Der Band ist jetzt am Buch selbst indexiert; das Dokument dort kann über",
             "`exclude_patterns` aus dem Index genommen werden.",
             "",

@@ -60,7 +60,8 @@ def test_a_missing_book_folder_has_no_formats(tmp_path):
 def test_the_master_is_found_under_the_key_of_its_book(tmp_path):
     library, _ = _library(tmp_path)
     master = _bundle(library)
-    _bundle(library, name="book.review.md")              # the review copy is not the master
+    _bundle(library, name="book.proof.md")               # the proof is not the master
+    _bundle(library, name="book.review.md")              # nor is it under its name before format 0.8.0
     (master.parent / "book.md.pagination.json").write_text("{}", encoding="utf-8")
     assert bundle_master(library / ".archilles", "10593") == master
 
@@ -298,13 +299,13 @@ def test_dry_run_shows_a_zotero_bundle_as_the_format(tmp_path, capsys):
 
 
 def test_index_book_finds_a_bundle_through_the_adapters_library(tmp_path):
-    """_text_source asks the adapter where the library is; only a Calibre book
+    """_base_text asks the adapter where the library is; only a Calibre book
     without one falls back to searching for metadata.db."""
     adapter, pdf = _zotero_adapter(tmp_path)
     master = _bundle(tmp_path, key="ABCD1234")
     indexer = _indexer(extracted_from=[], metadata_from=[])
     indexer._rag._adapter = adapter
-    assert indexer._text_source(pdf, "ABCD1234") == master
+    assert indexer._base_text(pdf, "ABCD1234") == master
 
 
 # the row names the book, not the file the text came from -------------------------

@@ -225,7 +225,7 @@ Daily or weekly is usually enough. See **[MCP Integration Guide → Keeping Your
 
 A bundle is one folder per book, `<library>/.archilles/scriptor/<book id>/`. It holds the text that [Scriptor](https://github.com/kasssandr/archilles-scriptor) made of the book's PDF (`book.md`) and a few companion files: where each page number came from, how the book is divided, how each footnote is numbered in print, and what Scriptor was unsure about.
 
-Where indexing finds such a folder, it reads that text **instead of the PDF**. The book itself stays what it was: title, author, tags, your annotations and the link that opens it still belong to the book in Zotero or Calibre. Only the text source changes.
+Where indexing finds such a folder, it reads that text **instead of the PDF**. The book itself stays what it was: title, author, tags, your annotations and the link that opens it still belong to the book in Zotero or Calibre. Only the base text changes.
 
 - **Citations you can check.** A hit says "p. 88", the page as printed, and whether the 88 stood on the page or was inferred. The `verify_citation` tool checks a quotation against the text of the page it names.
 - **No apparatus in content results.** Scriptor names bibliography, index, notes sections and lists, so they stay out of content searches.

@@ -31,13 +31,13 @@ If a native extractor fails on a file, the Calibre conversion is tried before th
 
 ## Where the text of a PDF comes from
 
-A PDF has two possible text sources.
+A PDF has two possible base texts.
 
 **The Scriptor bundle.** Where a book has a bundle in `<library>/.archilles/scriptor/<book id>/`, indexing reads the bundle's master (`book.md`) instead of the PDF. [archilles-scriptor](https://github.com/kasssandr/archilles-scriptor) made that text from the PDF: paragraphs rejoined, running heads removed, footnotes bound to their sentences, the printed page label at every page break, and bibliography, index and notes sections named as regions. `ScriptorExtractor` reads the master and its pagination sidecar and cuts the chunks. It parses no marker itself; the grammar is Scriptor's (`scriptor.document`).
 
 **The PDF itself.** For every PDF without a bundle, `PDFExtractor` reads the file with PyMuPDF. This path is frozen as the fallback: it works as before and is not developed further. Improvements to PDF text arrive through Scriptor.
 
-The swap happens in indexing (`Indexer._text_source`), not in this layer. `UniversalExtractor` extracts the file you hand it. Hand it a PDF and you get the built-in path; hand it a bundle's master and you get the prepared text.
+The swap happens in indexing (`Indexer._base_text`), not in this layer. `UniversalExtractor` extracts the file you hand it. Hand it a PDF and you get the built-in path; hand it a bundle's master and you get the prepared text.
 
 What a bundle is, how it is built and what admits it: [FEATURES.md §2.2](FEATURES.md) and [USAGE.md](USAGE.md#scriptor-bundles-pdf).
 

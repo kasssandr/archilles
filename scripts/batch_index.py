@@ -174,7 +174,7 @@ def resolve_indexing_plan(
 def _format_label(book: Dict[str, Any], best: Dict[str, str]) -> str:
     """The format a book's text comes from. Where the library holds a Scriptor
     bundle for it, that is SCRIPTOR: index_book reads the bundle, although the
-    book file is what it is handed (see Indexer._text_source)."""
+    book file is what it is handed (see Indexer._base_text)."""
     return 'SCRIPTOR' if book.get('bundle') else best['format']
 
 

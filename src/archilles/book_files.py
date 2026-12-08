@@ -36,7 +36,8 @@ BUNDLE_FOLDER = 'scriptor'
 BUNDLE_KEY_DIGITS = 5
 _NUMERIC_ID = re.compile(r'^[0-9]+$')
 _MASTER_SUFFIXES = frozenset({'.md', '.markdown'})
-_REVIEW_SUFFIX = '.review.md'
+# The proof, the master with Scriptor's flags; book.review.md before format 0.8.0.
+_PROOF_SUFFIXES = ('.proof.md', '.review.md')
 # Enough for the metadata block, which opens a master (spec §4.1).
 _SNIFF_BYTES = 4096
 
@@ -203,7 +204,7 @@ def bundle_master(archilles_dir: Path, book_id: str) -> Path | None:
     """The master of the book's bundle, or None.
 
     A master is a Markdown file there that declares a format_version and is
-    not the review copy (which declares one too). Two of them are refused and
+    not the proof (which declares one too). Two of them are refused and
     named rather than chosen between: which of them was meant is not this
     function's to guess.
     """
@@ -212,7 +213,7 @@ def bundle_master(archilles_dir: Path, book_id: str) -> Path | None:
         return None
     masters = [
         p for p in sorted(folder.iterdir())
-        if p.is_file() and not p.name.lower().endswith(_REVIEW_SUFFIX) and is_scriptor_master(p)
+        if p.is_file() and not p.name.lower().endswith(_PROOF_SUFFIXES) and is_scriptor_master(p)
     ]
     if len(masters) > 1:
         logger.warning("Scriptor bundle %s holds %d masters (%s) -- none is used",

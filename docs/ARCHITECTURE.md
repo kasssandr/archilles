@@ -167,7 +167,7 @@ Section metadata classification automatically labels content as Front Matter (fo
 
 The seam to [archilles-scriptor](https://github.com/kasssandr/archilles-scriptor), which turns printed books in PDF form into a *prepared document* (`PREPARED_FORMAT_SPEC.md`): a Markdown master carrying printed page markers (`[p. 88]`), region markers (`[region: bibliography]`) and bound footnotes, plus sidecars. Background and the choices behind it: ADR-032.
 
-- **The bundle is a text source, not a format.** It lives in `<library>/.archilles/scriptor/<key>/` (`key` = the book ID, numeric IDs zero-padded to five digits). `Indexer._text_source` swaps only where the text comes from, in `index_book` and `prepare_book`. Every caller still passes the book file, which stays the book's identity: Calibre metadata, viewer annotations (keyed by the file's path), export links and `source_file` all refer to it. `src/archilles/book_files.py` finds the master: exactly one `*.md` that is not `*.review.md` and names a `format_version`; two candidates are refused, not chosen.
+- **The bundle supplies a base text, not a format.** It lives in `<library>/.archilles/scriptor/<key>/` (`key` = the book ID, numeric IDs zero-padded to five digits). `Indexer._base_text` swaps only where the text comes from, in `index_book` and `prepare_book`. Every caller still passes the book file, which stays the book's identity: Calibre metadata, viewer annotations (keyed by the file's path), export links and `source_file` all refer to it. `src/archilles/book_files.py` finds the master: exactly one `*.md` that is not `*.review.md` and names a `format_version`; two candidates are refused, not chosen.
 - **Reading.** The grammar is Scriptor's, imported from `scriptor.document` (`archilles-scriptor` is a hard runtime dependency, one direction only). What is Archilles' own is the mapping onto the chunk schema:
   - The region becomes `section_type`: front matter and contents → `front_matter`; apparatus (`bibliography`, `index`, `abbreviations`, `notes`, `lists` — Scriptor's `APPARATUS`) → `back_matter`; everything else, including `preface`, `appendix` and any unknown name → `main_content`. The EPUB path and the PDF path's contents titles classify by the same vocabulary since outline step B7 (`region_of_title`: `epub:type` first, then the whole title; a filename only where neither exists), and EPUB rows carry `region` too. The PDF path reads its outline as a tree on the same model since B8; its page heuristic, the fallback for a PDF without a credible outline, still keeps its own word list. The region name itself goes to `region`.
   - The pagination sidecar's `pages[].pos` gives `page_number`, its `source` gives `label_source`.
@@ -198,7 +198,7 @@ Tesseract serves as the baseline for modern printed text. The interface is desig
 #### What runs in production
 
 `ArchillesRAG` (`engine/core.py`) composes `Indexer`, `Searcher` and `PromptBuilder`.
-- `Indexer.index_book` reads the book's text through `UniversalExtractor`, from its Scriptor bundle where one exists (`_text_source`).
+- `Indexer.index_book` reads the book's text through `UniversalExtractor`, from its Scriptor bundle where one exists (`_base_text`).
 - The format extractor chunks the text itself (`BaseExtractor`): paragraphs gathered up to `chunk_size`, oversized paragraphs split at sentence ends, `window_text` for Small-to-Big, language detection per chunk. Chunks are optionally grouped into parents and children (`--hierarchical`, or `mode` through the `ExecutionPlan`, ADR-028).
 - `_build_chunk_dicts` carries the chunk metadata into the row, BGE-M3 embeds it, and `LanceDBStore.add_chunks` writes it. Nothing is deleted before its replacement has been extracted and embedded.
 - `prepare_book` does the same without embedding and writes `prepared_chunks/*.jsonl`, which `embed_prepared` embeds locally or on a remote GPU (ADR-015).
@@ -430,7 +430,7 @@ Idempotent PowerShell installer that registers six tasks under the current user 
 Book file (PDF/EPUB/TXT/HTML/...) — the book's identity throughout
         │
         ▼
-Text source (Indexer._text_source)
+Base text (Indexer._base_text)
   • the book's Scriptor bundle, if <library>/.archilles/scriptor/<key>/ holds one
   • otherwise the book file itself
         │
@@ -556,7 +556,7 @@ archilles/
 │   ├── archilles/                 # Engine and indexing infrastructure
 │   │   ├── engine/                # Core RAG engine (the production path)
 │   │   │   ├── core.py            # ArchillesRAG facade (composition + delegators)
-│   │   │   ├── indexing.py        # Indexer (index/prepare/embed, metadata, hashing, bundle text source)
+│   │   │   ├── indexing.py        # Indexer (index/prepare/embed, metadata, hashing, bundle base text)
 │   │   │   ├── search.py          # Searcher (4 search modes, result formatting)
 │   │   │   └── prompting.py       # PromptBuilder (Claude prompts, XML, markdown export)
 │   │   ├── book_files.py          # discover_formats, Scriptor bundle master lookup
@@ -633,7 +633,7 @@ archilles/
 │   ├── config.json                # User configuration
 │   ├── rag_db/                    # LanceDB database (all chunks: content + annotations)
 │   └── scriptor/                  # Scriptor bundles (source, not derivative: back it up)
-│       ├── <key>/                 #   one per book: master, review copy, sidecars
+│       ├── <key>/                 #   one per book: master, proof, sidecars
 │       ├── _rejected/<key>/       #   runs that failed an admission condition
 │       ├── REPORT.md              #   every volume with its values and state
 │       └── state.json             #   what was built and what was indexed, by hash

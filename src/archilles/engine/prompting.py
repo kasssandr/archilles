@@ -145,7 +145,7 @@ class PromptBuilder:
                 link_parts.append(f"[📚 {t('export.open_in_calibre', lang)}]({calibre_url})")
 
             if link_parts:
-                lines.append(f"**{t('export.source', lang)}:** {' | '.join(link_parts)}  ")
+                lines.append(f"**{t('export.original', lang)}:** {' | '.join(link_parts)}  ")
 
             lines.append(f"")
 
