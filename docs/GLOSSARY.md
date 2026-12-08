@@ -85,7 +85,8 @@ publishing's, where the proof is the copy that is checked before a text is
 released.
 
 *Avoid:* review copy, `book.review.md` (its name before format 0.8.0), which
-in publishing is a copy sent to reviewers; annotated master.
+in publishing is a copy sent to reviewers; annotated master; in German
+*Proof*, which few outside the trade understand.
 
 ### sidecar
 *Sidecar* · files: `book.md.*`
