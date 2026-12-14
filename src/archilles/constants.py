@@ -38,6 +38,15 @@ class ChunkType:
     NON_CONTENT_TYPES = frozenset({CALIBRE_COMMENT, ANNOTATION, PHASE1_METADATA})
 
 
+# Annotation sources that only reach the index through a separate import
+# (``rag_demo.py import-annotations`` → annotation_writer), never from the
+# book file. The watchdog's and indexer's annotation hash is computed from
+# the book file alone, so rows from these sources must not supply a book's
+# stored annotation_hash: the two values would never match, and the book
+# would be re-flagged as changed on every scan.
+EXTERNAL_ANNOTATION_SOURCES = frozenset({"kindle", "kobo", "apple_books"})
+
+
 class SectionType:
     """Section type identifiers stored in the ``section_type`` column."""
 
