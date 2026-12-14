@@ -12,7 +12,6 @@ Highlights without text are skipped (positions alone are not retrievable).
 
 from __future__ import annotations
 
-import hashlib
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -136,9 +135,6 @@ def write_annotations(
         for i, m in enumerate(items):
             a: Annotation = m["annotation"]
             asin = (a.raw_metadata or {}).get("asin")
-            annot_hash = hashlib.md5(
-                f"{source}:{asin or cid}:{i}:{a.text}".encode("utf-8")
-            ).hexdigest()
             chunks.append({
                 "id": _id_for_annotation(source, asin, cid, i),
                 "text": f"[ANNOTATION] {bodies[i]}",
@@ -152,7 +148,11 @@ def write_annotations(
                 "chunk_type": "annotation",
                 "annotation_type": a.type,
                 "annotation_source": source,
-                "annotation_hash": annot_hash,
+                # No annotation_hash: that column holds the book-level hash of
+                # the annotations read from the book file, which the watchdog
+                # compares on every scan. An imported note is not part of it;
+                # the row id already keeps the import idempotent.
+                "annotation_hash": "",
                 "page_number": a.page_number or 0,
                 "format": source,
                 "source_file": str(asin or ""),

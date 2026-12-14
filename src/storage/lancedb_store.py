@@ -13,7 +13,7 @@ from typing import Any
 import lancedb
 import numpy as np
 
-from src.archilles.constants import ChunkType, SectionType
+from src.archilles.constants import EXTERNAL_ANNOTATION_SOURCES, ChunkType, SectionType
 from src.archilles.pipeline_version import PIPELINE_VERSION
 
 try:
@@ -48,6 +48,21 @@ def _sql_quote(value: str) -> str:
     """
     return str(value).replace("'", "''")
 
+
+
+def _book_annotation_hash(row: dict, clean) -> str:
+    """The annotation_hash an annotation row contributes to its book's state.
+
+    Rows imported from an external source (Kindle and the like, see
+    EXTERNAL_ANNOTATION_SOURCES) carry no book-level hash: the watchdog and
+    the indexer compute theirs from the book file, which never contains
+    those notes. Taking the imported row's value made the comparison fail
+    on every scan, and the phase-1 refresh it triggered keeps annotation
+    rows, so the mismatch never resolved itself.
+    """
+    if clean(row.get('annotation_source')) in EXTERNAL_ANNOTATION_SOURCES:
+        return ''
+    return clean(row.get('annotation_hash'))
 
 class LanceDBStore:
     """
@@ -1108,7 +1123,8 @@ class LanceDBStore:
             return state
 
         condition = f"book_id = '{_sql_quote(book_id)}'"
-        columns = ['chunk_type', 'metadata_hash', 'annotation_hash', 'format']
+        columns = ['chunk_type', 'metadata_hash', 'annotation_hash', 'format',
+                   'annotation_source']
         try:
             lance_dataset = self.table.to_lance()
             existing = set(lance_dataset.schema.names)
@@ -1148,7 +1164,7 @@ class LanceDBStore:
             elif ctype == ChunkType.CALIBRE_COMMENT and not meta_from_comment:
                 meta_from_comment = _clean(row.get('metadata_hash'))
             elif ctype == ChunkType.ANNOTATION and not state['annotation_hash']:
-                state['annotation_hash'] = _clean(row.get('annotation_hash'))
+                state['annotation_hash'] = _book_annotation_hash(row, _clean)
 
         state['metadata_hash'] = meta_from_content or meta_from_comment
         state['has_content'] = state['content_count'] > 0
@@ -1243,7 +1259,7 @@ class LanceDBStore:
             return {}
 
         columns = ['calibre_id', 'book_id', 'metadata_hash', 'annotation_hash', 'chunk_type',
-                   'indexed_at']
+                   'indexed_at', 'annotation_source']
 
         try:
             lance_dataset = self.table.to_lance()
@@ -1286,7 +1302,8 @@ class LanceDBStore:
             cid = int(cid)
             chunk_type = row.get('chunk_type')
             new_meta = _clean(row.get('metadata_hash'))
-            new_annot = _clean(row.get('annotation_hash'))
+            new_annot = (_book_annotation_hash(row, _clean)
+                         if chunk_type == ChunkType.ANNOTATION else '')
             new_book = _clean(row.get('book_id'))
 
             if chunk_type in ChunkType.CONTENT_TYPES:
@@ -1329,7 +1346,8 @@ class LanceDBStore:
         if self.table is None:
             return {}
 
-        columns = ['book_id', 'metadata_hash', 'annotation_hash', 'chunk_type']
+        columns = ['book_id', 'metadata_hash', 'annotation_hash', 'chunk_type',
+                   'annotation_source']
 
         try:
             lance_dataset = self.table.to_lance()
@@ -1362,7 +1380,8 @@ class LanceDBStore:
                 continue
             chunk_type = row.get('chunk_type')
             new_meta = _clean(row.get('metadata_hash'))
-            new_annot = _clean(row.get('annotation_hash'))
+            new_annot = (_book_annotation_hash(row, _clean)
+                         if chunk_type == ChunkType.ANNOTATION else '')
 
             if bid in result:
                 if (chunk_type in ChunkType.HIERARCHICAL_TYPES
