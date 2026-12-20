@@ -6,6 +6,8 @@ Designed for scalability to 1M+ chunks with IVF-PQ indexing.
 """
 
 import logging
+import shutil
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -22,6 +24,16 @@ except ImportError:
     RRFReranker = None
 
 logger = logging.getLogger(__name__)
+
+#: Rebuild the full-text index once this many rows wait outside it. Every
+#: rebuild writes a complete copy (Lance 2.0 has no delta for it), while rows
+#: outside it are still found, by a scan: about 0.13 ms per waiting row and
+#: query on a probe table, so some 1.3 s at this bound.
+FTS_REBUILD_ROWS = 10_000
+
+#: Compact data files, together with a full-text rebuild, from this many
+#: fragments on. Compaction rewrites the full-text index too.
+COMPACT_FRAGMENTS = 64
 
 # IVF-PQ ranks candidates by compressed vectors (32 sub-vectors of 1024
 # dimensions) and searches only some partitions. With LanceDB's defaults it
@@ -300,45 +312,100 @@ class LanceDBStore:
             return False
 
     def optimize_indexes(self, retain_days: int = 2) -> bool:
-        """Merge rows added since the last index build into existing indexes.
+        """Bring the indexes up to date after a run, rewriting as little as possible.
 
-        Incremental (unlike the full rebuilds in create_indexes/
-        create_fts_index): LanceDB scans rows not yet covered by an index on
-        every query, so paths that add data without refreshing indexes
-        degrade search from milliseconds to minutes as the backlog grows.
+        LanceDB scans rows not yet covered by an index on every query, so
+        paths that add data without refreshing indexes degrade search as the
+        backlog grows. The two indexes differ in what a refresh costs:
 
-        Merging rewrites the indexes in full, and LanceDB keeps the
-        superseded copy until an explicit cleanup drops it. Callers run this
-        after every routine, so without ``cleanup_older_than`` the daily
-        rewrites accumulate (the positional full-text index of a
-        multi-million-chunk table is some 15 GB per copy). Versions younger
-        than ``retain_days`` survive so that a concurrent reader holding an
-        older manifest is not pulled out from under.
+        * The vector index takes new rows as a delta, cheaply. It is brought
+          up to date on every call.
+        * The full-text index cannot (Lance 2.0): optimize, a requested delta
+          and a rebuild all write a complete new copy, some 15 GB on a
+          multi-million-chunk table. ``table.optimize()``, which this method
+          used to call, did that after every routine, and with two days of
+          retention the superseded copies filled the disk. It is rebuilt only
+          once ``FTS_REBUILD_ROWS`` rows wait outside it
+          (:meth:`refresh_fts_index`).
 
-        Two days, not seven: the retention window costs one index copy per
-        routine run, and at this corpus size the seven-day window kept the
-        database at 133 GB with nothing old enough to collect. A single
-        machine running one routine at a time does not need a week of
-        manifests; two days still covers a reader that started yesterday.
+        Compacting data files rewrites the full-text index as well, as soon
+        as it touches indexed fragments. It runs only together with a
+        rebuild, and only when the table has ``COMPACT_FRAGMENTS`` fragments
+        or more.
+
+        Versions younger than ``retain_days`` survive so that a concurrent
+        reader holding an older manifest is not pulled out from under.
 
         Returns True on success.
         """
         if self.table is None:
             return False
         try:
-            self.table.optimize(cleanup_older_than=timedelta(days=retain_days))
+            kinds = {idx.name: str(idx.index_type).upper() for idx in self.table.list_indices()}
+            vector = [name for name, kind in kinds.items() if kind != "FTS"]
+            rebuild = self._fts_rebuild_due(kinds)
+            # Lance-level writes leave the LanceDB table on its old version:
+            # each is followed by checkout_latest, or the next step would
+            # build on a superseded manifest.
+            if rebuild and len(self.table.to_lance().get_fragments()) >= COMPACT_FRAGMENTS:
+                self.table.to_lance().optimize.compact_files()
+                self.table.checkout_latest()
+            if vector:
+                self.table.to_lance().optimize.optimize_indices(index_names=vector)
+                self.table.checkout_latest()
+            if rebuild:
+                self.create_fts_index(retain_days=retain_days)
+            else:
+                self.cleanup_old_versions(retain_days=retain_days)
             return True
         except Exception as e:
             logger.warning(f"Index optimize failed: {e}")
             return False
 
+    def fts_unindexed_rows(self) -> int | None:
+        """Rows the full-text index does not cover yet; ``None`` without an index."""
+        if self.table is None:
+            return None
+        kinds = {idx.name: str(idx.index_type).upper() for idx in self.table.list_indices()}
+        for name, kind in kinds.items():
+            if kind == "FTS":
+                return self.table.index_stats(name).num_unindexed_rows
+        return None
+
+    def _fts_rebuild_due(self, kinds: dict[str, str]) -> bool:
+        if "FTS" not in kinds.values():
+            return True
+        waiting = self.fts_unindexed_rows() or 0
+        if waiting < FTS_REBUILD_ROWS:
+            logger.info(f"Full-text index: {waiting} rows wait outside it "
+                        f"(rebuilt from {FTS_REBUILD_ROWS})")
+            return False
+        return True
+
+    def refresh_fts_index(self) -> bool:
+        """Rebuild the full-text index if it is missing or enough rows wait outside it.
+
+        For the indexing paths that used to rebuild it after every run: below
+        ``FTS_REBUILD_ROWS`` the new rows are found all the same, by a scan
+        that costs a little per waiting row (see the constant). Returns True
+        when it rebuilt.
+        """
+        if self.table is None:
+            return False
+        kinds = {idx.name: str(idx.index_type).upper() for idx in self.table.list_indices()}
+        if not self._fts_rebuild_due(kinds):
+            return False
+        self.create_fts_index()
+        return True
+
     def cleanup_old_versions(self, retain_days: int = 2) -> bool:
         """Drop table versions older than ``retain_days`` and the files only they use.
 
-        Same retention as :meth:`optimize_indexes`, without its merge and
-        compaction work, for paths that rewrite an index outright. Goes
-        through the Lance dataset: LanceDB deprecated its own wrapper in
-        favour of ``optimize``, which would do that extra work.
+        Same retention as :meth:`optimize_indexes`, for paths that rewrite an
+        index outright. Goes through the Lance dataset: LanceDB deprecated its
+        own wrapper in favour of ``optimize``, which would do extra work.
+        Afterwards :meth:`sweep_orphan_indices` takes the index folders Lance
+        leaves behind.
 
         Returns True on success.
         """
@@ -349,17 +416,55 @@ class LanceDBStore:
                 older_than=timedelta(days=retain_days))
             logger.info(f"Removed {stats.old_versions} old versions "
                         f"({stats.bytes_removed / 1e9:.1f} GB)")
-            return True
         except Exception as e:
             logger.warning(f"Version cleanup failed: {e}")
             return False
+        self.sweep_orphan_indices(older_than=timedelta(days=retain_days + 1))
+        return True
 
-    def create_fts_index(self):
+    def sweep_orphan_indices(self, older_than: timedelta) -> int:
+        """Delete index folders no kept version refers to, once older than ``older_than``.
+
+        Lance's cleanup removes the files of the versions it drops, but an
+        index folder that no manifest names any more (an interrupted build, a
+        delete that failed while a reader held the files open) stays for
+        good: on one large table such leftovers had grown to a third of the
+        index folder. The age bound keeps a build still in progress safe;
+        no kept version means no reader can need the folder.
+
+        Returns the number of folders removed.
+        """
+        if self.table is None:
+            return 0
+        try:
+            ds = self.table.to_lance()
+            kept = set()
+            for v in ds.versions():
+                kept.update(str(idx["uuid"]) for idx in ds.checkout_version(v["version"]).list_indices())
+            folder = Path(ds.uri) / "_indices"
+            if not folder.is_dir():
+                return 0
+            cutoff = time.time() - older_than.total_seconds()
+            gone = 0
+            for d in folder.iterdir():
+                if d.is_dir() and d.name not in kept and d.stat().st_mtime < cutoff:
+                    shutil.rmtree(d, ignore_errors=True)
+                    gone += 1
+            if gone:
+                logger.info(f"Removed {gone} index folders no version refers to")
+            return gone
+        except Exception as e:
+            logger.warning(f"Sweeping orphan index folders failed: {e}")
+            return 0
+
+    def create_fts_index(self, retain_days: int = 2):
         """Create full-text search index on text column.
 
         ``replace=True`` writes a complete new index and leaves the previous
         one behind for older versions, so every rebuild is followed by a
-        cleanup; without it, repeated rebuilds pile up full copies.
+        cleanup; without it, repeated rebuilds pile up full copies. A full
+        rebuild every time: indexing paths call :meth:`refresh_fts_index`
+        instead, which rebuilds only when enough rows wait.
         """
         if self.table is None:
             logger.warning("No table exists, skipping FTS index creation")
@@ -372,7 +477,7 @@ class LanceDBStore:
         except Exception as e:
             logger.warning(f"Could not create FTS index: {e}")
             return
-        self.cleanup_old_versions()
+        self.cleanup_old_versions(retain_days=retain_days)
 
     def add_chunks(self, chunks: list[dict[str, Any]], embeddings: np.ndarray) -> int:
         """

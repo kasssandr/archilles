@@ -2174,12 +2174,16 @@ def main():
                 quality_select=getattr(args, 'quality_select', False),
             )
 
-            # Create FTS index if we indexed something new
+            # Refresh the FTS index if we indexed something new: rebuilt once
+            # enough rows wait outside it (refresh_fts_index), each rebuild
+            # being a complete copy of the index.
             if not args.dry_run and stats['indexed'] > 0:
-                print("\n📇 Creating full-text search index...")
+                print("\n📇 Full-text search index...")
                 try:
-                    rag.store.create_fts_index()
-                    print("   ✅ FTS index created - keyword search now available")
+                    if rag.store.refresh_fts_index():
+                        print("   ✅ FTS index rebuilt - keyword search covers everything")
+                    else:
+                        print("   ✅ FTS index kept - new rows are found by a scan until the next rebuild")
                 except Exception as e:
                     print(f"   ⚠️  FTS index creation failed: {e}")
                     print("   Keyword search may not work. Run: python scripts/rag_demo.py create-index")

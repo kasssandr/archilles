@@ -1528,12 +1528,13 @@ class Indexer:
         print(f"\n  Done: {total_books} books, {total_chunks} chunks embedded. "
               f"{skipped} skipped." + (f" {failed} FAILED (see warnings above)." if failed else ""))
 
-        # Refresh the FTS index so keyword/hybrid search sees the freshly
-        # embedded chunks immediately, matching batch_index's post-index
-        # refresh. Never let an index-creation failure fail the run itself.
+        # Refresh the FTS index so keyword/hybrid search covers the freshly
+        # embedded chunks, matching batch_index's post-index refresh: rebuilt
+        # once enough rows wait (refresh_fts_index), found by a scan until
+        # then. Never let an index-creation failure fail the run itself.
         if total_books > 0:
             try:
-                self._rag.store.create_fts_index()
+                self._rag.store.refresh_fts_index()
             except Exception as exc:
                 print(f"  ⚠️  FTS index refresh failed: {exc}")
                 print("     Keyword search may be stale. Run: python scripts/rag_demo.py create-index")
