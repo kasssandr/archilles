@@ -1,0 +1,43 @@
+{
+ "id": "essay",
+ "title": "Essay",
+ "author": "A. Author",
+ "year": "1930",
+ "published_in": "",
+ "source_lang": "en",
+ "target_lang": "de",
+ "original": {
+  "file": "Essay.pdf",
+  "ref": "file:Essay.pdf",
+  "calibre_id": 4711
+ },
+ "created": "2026-12-20T12:00:00+01:00",
+ "stages": {
+  "intake": {
+   "status": "done",
+   "closed_version": null
+  },
+  "master": {
+   "status": "done",
+   "closed_version": 1
+  },
+  "preparation": {
+   "status": "open",
+   "closed_version": null
+  },
+  "translation": {
+   "status": "todo",
+   "closed_version": null
+  },
+  "production": {
+   "status": "todo",
+   "closed_version": null
+  }
+ },
+ "working": {
+  "master": {
+   "sha": "ceb0c265b105caffa69d9f320198d7acd3ed1bcbf6991690b3f5b91662002659",
+   "saved": "2026-12-20T12:00:00+01:00"
+  }
+ }
+}

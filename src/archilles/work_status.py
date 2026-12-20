@@ -12,7 +12,14 @@ Two sources are read, both read-only:
 
 * the release marker ``release.json`` in a Scriptor bundle: a released master;
 * Translatio's projects, where a project names its Calibre title in
-  ``source.calibre_id``: the stage it has reached.
+  ``original.calibre_id``: the stage it has reached. A project that does not
+  translate (its target language empty or the original's) ends at the second
+  value, whatever it has produced.
+
+Translatio renamed the project's ``source`` to ``original`` and the stages
+``template`` and ``output`` to ``preparation`` and ``production`` in December
+2026. It moves a project on to the new names only when the project is opened,
+so both forms lie on disk and both are read.
 
 A sync only ever moves a title forward. A value set by hand or by an
 earlier release stays unless a source shows a later stage: no source can
@@ -42,6 +49,9 @@ RANK = {v: i for i, v in enumerate(VALUES)}
 
 RELEASE_MARKER = "release.json"
 
+# Translatio's ``project.RENAMED``: a stage's name before December 2026 and now.
+RENAMED_STAGES = {"template": "preparation", "output": "production"}
+
 
 class ColumnMissing(RuntimeError):
     """The library has no column ``#bearbeitung`` (yet)."""
@@ -69,13 +79,39 @@ def from_bundles(library: Path) -> dict[int, str]:
     return found
 
 
-def project_stage(stages: dict) -> str:
-    """The column value a Translatio project's stages amount to."""
-    status = {name: (st or {}).get("status") for name, st in (stages or {}).items()}
-    if status.get("output") == "done":
-        return TRANSLATION_RELEASED
-    if any(status.get(s) in ("open", "done", "stale") for s in ("template", "translation", "output")):
-        return TRANSLATION_WIP
+def translates(project: dict) -> bool:
+    """Whether a Translatio project translates, as Translatio decides it: a
+    target language left empty or the original's means it does not."""
+    target = str(project.get("target_lang") or "").split("-")[0].lower()
+    return bool(target) and target != str(project.get("source_lang") or "").split("-")[0].lower()
+
+
+def calibre_id(project: dict) -> int | None:
+    """The Calibre title a Translatio project names, or None."""
+    original = project.get("original") or project.get("source")
+    if not isinstance(original, dict):
+        return None
+    try:
+        return int(original.get("calibre_id"))
+    except (TypeError, ValueError):
+        return None
+
+
+def project_stage(stages: dict, translating: bool = True) -> str:
+    """The column value a Translatio project's stages amount to.
+
+    Without a translation the way leads from the master to production, and
+    what production makes is no translation: such a project ends at a
+    released master.
+    """
+    status = {RENAMED_STAGES.get(name, name): (st or {}).get("status")
+              for name, st in (stages or {}).items()}
+    if translating:
+        if status.get("production") == "done":
+            return TRANSLATION_RELEASED
+        if any(status.get(s) in ("open", "done", "stale")
+               for s in ("preparation", "translation", "production")):
+            return TRANSLATION_WIP
     if status.get("master") == "done":
         return MASTER_RELEASED
     return MASTER_WIP
@@ -106,10 +142,12 @@ def from_translatio(root: Path | None) -> dict[int, str]:
     for path in Path(root).glob("*/project.json"):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            book = int((data.get("source") or {}).get("calibre_id"))
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError):
             continue
-        value = project_stage(data.get("stages"))
+        book = calibre_id(data) if isinstance(data, dict) else None
+        if book is None:
+            continue
+        value = project_stage(data.get("stages"), translates(data))
         if RANK[value] > RANK.get(found.get(book, ""), -1):
             found[book] = value
     return found

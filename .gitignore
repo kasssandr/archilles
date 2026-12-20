@@ -51,6 +51,8 @@ metadata.db
 # Output files
 *.json
 analysis_*.txt
+# …but a test's fixture is input, kept with the tests
+!tests/fixtures/*.json
 
 # ARCHILLES RAG exports (generated markdown files)
 archilles_search_*.md
