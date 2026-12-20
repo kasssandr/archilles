@@ -64,7 +64,7 @@ def _make_rag(events, *, fts_raises=False):
         delete_by_book_id_except_annotations=lambda book_id: 0,
         clear_pending_external=lambda book_id: 0,
         get_pending_external_book_ids=lambda: set(),
-        create_fts_index=create_fts_index,
+        refresh_fts_index=create_fts_index,
         ensure_vector_index=ensure_vector_index,
     )
     return SimpleNamespace(

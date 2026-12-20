@@ -1057,7 +1057,7 @@ Für die Vorstufe spricht zweierlei: Ein Vorhaben ohne Abnehmer kann zur Spieler
 - **Ohne Archiv nutzbar.** Scriptor und Translatio funktionieren ohne Zotero und ohne Calibre; die Ausgabe bleibt dann im Ausgabeordner. Die Ziele sind austauschbar angelegt.
 - **PDF-Regel.** Das erste PDF eines Datensatzes wird sein PDF-Format, wenn er noch keines hat; jedes weitere geht nach `data/`. Das gilt auch für den Datensatz der Übersetzung. In Zotero kommt das erste PDF neben das Original, als ausgeschlossen markiert.
 - **Bündel und Index leitet Archilles ab.** Translatio schreibt nur das Archiv: Dateien, `release.json`, Spalten. Bündel und Index entstehen beim nächsten Watchdog-Lauf. Dafür muss Archilles einen freigegebenen Master erkennen, und die Spalten müssen als Bestellkanal taugen.
-- **Die Werkstatt räumt auf.** Die Arbeitsdateien eines Projekts werden zwei Wochen nach der Freigabe gelöscht, wenn niemand mehr an ihnen arbeitet. Die Frist beginnt mit der Freigabe, jede Änderung setzt sie neu, gelöscht wird in den Papierkorb; `project.json` und das Protokoll bleiben.
+- ~~**Die Werkstatt räumt auf.** Die Arbeitsdateien eines Projekts werden zwei Wochen nach der Freigabe gelöscht, wenn niemand mehr an ihnen arbeitet. Die Frist beginnt mit der Freigabe, jede Änderung setzt sie neu, gelöscht wird in den Papierkorb; `project.json` und das Protokoll bleiben.~~ Aufgehoben am 20. Dezember 2026, siehe Nachtrag.
 - **Aufgeschoben:** Aufsätze, die bisher in Calibre liegen, in Zoteros Ablage zu überführen.
 
 **Begründung:**
@@ -1073,6 +1073,11 @@ Für die Vorstufe spricht zweierlei: Ein Vorhaben ohne Abnehmer kann zur Spieler
 - Archilles braucht eine Regel, woran es einen freigegebenen Master erkennt (`release.json`). Den zugehörigen Kontrakt führt `WATCHDOG_AND_WIKI.md` (§II.5, §II.6).
 
 **Umsetzungsstand (7. Dezember 2026): nicht gebaut.** Für die Titel der Werkstatt gibt es ein internes Freigabe-Skript; Translatio legt seine Ausgaben bisher nur in den Ausgabeordner.
+
+**Nachtrag (20. Dezember 2026): Die Werkstatt räumt nicht von selbst auf** (Nutzer). Translatio löscht Zwischenfassungen und Arbeitsdateien nicht routinemäßig, weder nach einer Frist noch bei der Freigabe. Ob angesammelte Mengen nötig sind, prüft der Nutzer von Hand.
+
+- *Begründung:* Jeder Schritt soll belegt bleiben: Fassungen, Modelle, Runden, Entscheidungen. Daraus entsteht der Nachweis, was Maschine und was Mensch getan hat. Eine spätere Korrektur oder Neuauflage setzt in der Werkstatt wieder an. Der Speicherbedarf ist gering.
+- *Konsequenz:* Die Löschfrist entfällt aus der Bauliste. Die Werkstatt geht mit in die Sicherung.
 
 ---
 
