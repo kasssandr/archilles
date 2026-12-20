@@ -22,6 +22,18 @@ of the last successful send.  The script skips when the marker falls in the
 current ISO calendar week — so if you log in twice on Sunday it sends once.
 Use ``--force`` to override.
 
+Backup
+------
+If a backup program writes ``~/.archilles/last_backup.json`` after each
+complete run, the mail says how old the last backup is and warns once it is
+older than BACKUP_WARN_DAYS. Archilles makes no backup itself; the file is the
+whole contract::
+
+    {"time": "2026-12-21T03:00:00+01:00", "ok": true, "failed": []}
+
+``failed`` names the parts that went wrong. Without the file there is no
+backup block.
+
 Usage
 -----
     python scripts/weekly_status_mail.py
@@ -50,6 +62,9 @@ from src.archilles.watchdog import (
     EXIT_PARTIAL,
 )
 
+
+BACKUP_STATUS = Path.home() / ".archilles" / "last_backup.json"
+BACKUP_WARN_DAYS = 3
 
 SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 465  # SMTPS
@@ -266,6 +281,32 @@ def _format_source_block(name: str, adapter: str, library: Path, rows: list[dict
     return "\n".join(lines) + "\n"
 
 
+def _format_backup_block(status_file: Path, now: datetime) -> str:
+    """The age and outcome of the last complete backup, from the file a backup
+    program writes (see the module's docstring). Empty without that file."""
+    if not status_file.exists():
+        return ""
+    lines = ["Datensicherung"]
+    try:
+        status = json.loads(status_file.read_text(encoding="utf-8-sig"))
+        when = datetime.fromisoformat(status["time"])
+        if when.tzinfo is None:
+            when = when.astimezone()
+    except (ValueError, KeyError, TypeError) as e:
+        lines.append(f"    ⚠️  {status_file} nicht lesbar: {e}")
+        return "\n".join(lines) + "\n"
+    days = (now - when).total_seconds() / 86400
+    age = "heute" if days < 1 else "vor 1 Tag" if days < 2 else f"vor {int(days)} Tagen"
+    failed = status.get("failed") or []
+    outcome = "ohne Fehler" if status.get("ok", not failed) and not failed else "mit Fehlern"
+    lines.append(f"    Letzte vollständige Sicherung: {when.strftime('%Y-%m-%d %H:%M')} ({age}), {outcome}")
+    if failed:
+        lines.append(f"    ⚠️  Fehlgeschlagen: {', '.join(map(str, failed))}")
+    if days > BACKUP_WARN_DAYS:
+        lines.append(f"    ⚠️  Älter als {BACKUP_WARN_DAYS} Tage: Läuft die Sicherung noch?")
+    return "\n".join(lines) + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Send weekly ARCHILLES routine status email.",
@@ -310,6 +351,10 @@ def main() -> int:
         linker_history = Path(lab.library_path) / ".archilles" / "vault_linker_history.jsonl"
         linker_rows = _read_history(linker_history, since)
         blocks.append(_format_linker_block(Path(lab.library_path), linker_rows))
+
+    backup = _format_backup_block(BACKUP_STATUS, now)
+    if backup:
+        blocks.append(backup)
 
     body = (
         "ARCHILLES Wochen-Status\n"
